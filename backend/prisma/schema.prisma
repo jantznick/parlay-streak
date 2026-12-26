@@ -116,7 +116,7 @@ model Parlay {
   parlayValue       Int       @map("parlay_value") // +2, +4, +8, +16
   insured           Boolean   @default(false)
   insuranceCost     Int       @default(0) @map("insurance_cost")
-  status            String    @default("building") @db.VarChar(20) // 'building', 'locked', 'pending', 'won', 'lost', 'resolution_failed'
+  status            String    @default("building") @db.VarChar(20) // 'building', 'locked', 'pending', 'won', 'lost', 'void', 'resolution_failed'
   lockedAt          DateTime? @map("locked_at")
   resolvedAt        DateTime? @map("resolved_at")
   lastGameEndTime   DateTime? @map("last_game_end_time") // When the last game in this parlay ends
@@ -141,12 +141,15 @@ model StreakHistory {
   oldStreak    Int      @map("old_streak")
   newStreak    Int      @map("new_streak")
   changeAmount Int      @map("change_amount")
-  changeType   String   @map("change_type") @db.VarChar(20) // 'parlay_win', 'parlay_loss', 'insurance_deducted'
+  changeType   String   @map("change_type") @db.VarChar(20) // 'single_win', 'single_loss', 'parlay_win', 'parlay_loss', 'insurance_deducted'
+  eventTime    DateTime @map("event_time") // When the result happened; streaks are worked out in this order
+  selectionId  String?  @unique @map("selection_id") // The single pick this row is for
   createdAt    DateTime @default(now()) @map("created_at")
 
   // Relations
   user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   parlay Parlay? @relation(fields: [parlayId], references: [id], onDelete: SetNull)
+  selection UserBetSelection? @relation(fields: [selectionId], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt(sort: Desc)])
   @@map("streak_history")
@@ -167,11 +170,12 @@ model UserBetSelection {
   // 'locked' - game started, can't modify
   // 'resolved' - bet resolved
   
-  outcome         String?  @db.VarChar(20) // 'win', 'loss', 'push' - only set when status is 'resolved'
+  outcome         String?  @db.VarChar(20) // 'win', 'loss', 'push', 'void' - only set when status is 'resolved'
   // null when status is not 'resolved'
   // 'win' - user's selection won
   // 'loss' - user's selection lost
   // 'push' - bet was a push (tie)
+  // 'void' - the game was called off
   
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
@@ -180,6 +184,7 @@ model UserBetSelection {
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   bet             Bet      @relation(fields: [betId], references: [id], onDelete: Cascade)
   parlay          Parlay?  @relation(fields: [parlayId], references: [id], onDelete: SetNull)
+  streakEntry     StreakHistory?
   
   @@index([userId, status])
   @@index([betId])

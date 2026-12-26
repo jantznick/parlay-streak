@@ -37,10 +37,11 @@ export function validateParlayOwnership(parlay: any, userId: string): void {
 
 /**
  * Validates that a parlay is not locked
+ * Locked means locked by hand, or a game in it has started
  * @throws Error with 400 status if parlay is locked
  */
 export function validateParlayNotLocked(parlay: any): void {
-  if (parlay.lockedAt !== null) {
+  if (parlay.lockedAt !== null || parlay.selections.some((s: any) => hasGameStarted(s.bet.game))) {
     const error: any = new Error('Parlay is locked and cannot be modified');
     error.status = 400;
     error.code = 'PARLAY_LOCKED';

@@ -166,7 +166,7 @@ export function ParlayCard({
   const getParlayOutcome = () => {
     if (parlay.status === 'won') return 'win';
     if (parlay.status === 'lost') return 'loss';
-    if (parlay.status === 'push') return 'push';
+    if (parlay.status === 'push' || parlay.status === 'void') return 'push';
     return null;
   };
   

@@ -7,6 +7,8 @@ import type { BetConfig } from '../interfaces';
 import { logger } from '../utils/logger';
 import { getSportConfig, resolveBet } from './betResolution.service';
 import { settleBet, voidBet } from './betSettlement.service';
+import { ParlayLockingService } from './parlayLocking.service';
+import { applySettledResults } from './streak.service';
 import {
   assessGame,
   AUTO_SETTLE_LEAGUE,
@@ -167,9 +169,11 @@ export function startAutoSettle(prisma: PrismaClient, source: GameDataSource, in
     if (running) return;
     running = true;
     try {
+      await ParlayLockingService.checkAndLockParlays();
       const summary = await runAutoSettle(prisma, source);
-      if (summary.gamesChecked > 0) {
-        logger.info(`Automatic settling: ${JSON.stringify(summary)}`);
+      const streaks = await applySettledResults(prisma);
+      if (summary.gamesChecked > 0 || streaks.parlaysFinished > 0 || streaks.singlesCounted > 0) {
+        logger.info(`Automatic settling: ${JSON.stringify({ ...summary, ...streaks })}`);
       }
     } catch (error: any) {
       logger.error(`Automatic settling pass failed: ${error.message}`);
