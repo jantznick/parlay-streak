@@ -7,7 +7,7 @@
 // The shared folder is at the repo root level
 const { resolveBet } = require('@shared/utils/betResolution');
 const { SPORT_CONFIGS } = require('@shared/config/sports/basketball');
-const { mapEspnStatusToOurStatus } = require('../services/apiSports.service');
+import { mapEspnStatus } from './espnStatus';
 
 // Type import for TypeScript (using require for runtime)
 import type { SportConfig } from '@shared/types/sports';
@@ -76,11 +76,7 @@ export function extractLiveGameInfo(
   }
 
   // Get status from competition
-  const statusState = competition?.status?.type?.state || 'pre';
-  
-  // Map ESPN status to our status
-  let status = 'scheduled';
-  status = mapEspnStatusToOurStatus(statusState);
+  const status = mapEspnStatus(competition?.status?.type);
 
   // Get scores from competitors (same structure as bet resolution)
   const competitors = competition?.competitors || [];

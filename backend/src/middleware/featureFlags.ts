@@ -22,6 +22,9 @@ export const FeatureFlags = {
   // Admin features
   ADMIN_BET_MANAGEMENT: process.env.FEATURE_ADMIN_BET_MANAGEMENT !== 'false', // Default: enabled
   ADMIN_GAME_MANAGEMENT: process.env.FEATURE_ADMIN_GAME_MANAGEMENT !== 'false', // Default: enabled
+
+  // Background work
+  AUTO_SETTLE: process.env.FEATURE_AUTO_SETTLE !== 'false', // Default: enabled
 };
 
 /**

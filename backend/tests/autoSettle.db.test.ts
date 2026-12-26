@@ -1,0 +1,191 @@
+/** Runs whole settling passes against a real, throwaway Postgres. Skipped without TEST_DATABASE_URL. */
+import test, { after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { PrismaClient } from '@prisma/client';
+import { runAutoSettle } from '../src/services/autoSettle.service';
+import { resolveBet, getSportConfig } from '../src/services/betResolution.service';
+import { settleBet } from '../src/services/betSettlement.service';
+import { competitor, fixture, gameFor, hoursAfterStart, overUnderBet, setStatus, winnerBet } from './helpers';
+
+const url = process.env.TEST_DATABASE_URL;
+const options = { skip: url ? false : 'TEST_DATABASE_URL is not set' };
+const prisma = url ? new PrismaClient({ datasources: { db: { url } } }) : (undefined as unknown as PrismaClient);
+
+const sourceOf = (...games: any[]) => {
+  const calls: string[] = [];
+  return {
+    calls,
+    async getGameData(_sport: string, _league: string, id: string) {
+      calls.push(id);
+      const found = games.find((g) => String(g.header.id) === id);
+      if (!found) throw new Error('ESPN API returned 404');
+      return found;
+    },
+  };
+};
+
+async function addGame(data: any) {
+  return prisma.game.create({ data: gameFor(data) });
+}
+
+async function addBet(gameId: string, config: any, sides: string[] = []) {
+  const bet = await prisma.bet.create({
+    data: { gameId, betType: config.type, displayText: 'test', config },
+  });
+  const user = await prisma.user.findFirstOrThrow();
+  for (const selectedSide of sides) {
+    await prisma.userBetSelection.create({ data: { userId: user.id, betId: bet.id, selectedSide } });
+  }
+  return bet;
+}
+
+const readBet = (id: string) =>
+  prisma.bet.findUniqueOrThrow({ where: { id }, include: { game: true, selections: true } });
+
+const picks = (bet: Awaited<ReturnType<typeof readBet>>) =>
+  Object.fromEntries(bet.selections.map((s) => [s.selectedSide, s.outcome]));
+
+beforeEach(async () => {
+  if (!url) return;
+  await prisma.game.deleteMany();
+  await prisma.user.deleteMany();
+  await prisma.user.create({ data: { username: 'tester', email: 'tester@example.com' } });
+});
+after(async () => { if (url) await prisma.$disconnect(); });
+
+test('settles winner and over/under bets and every pick on them', options, async () => {
+  const data = fixture('final'); // home 104, away 107
+  const game = await addGame(data);
+  const winner = await addBet(game.id, winnerBet(data), ['participant_1', 'participant_2']);
+  const under = await addBet(game.id, overUnderBet(data, 'home', 104.5), ['over', 'under']);
+  const push = await addBet(game.id, overUnderBet(data, 'away', 107), ['over', 'under']);
+
+  const summary = await runAutoSettle(prisma, sourceOf(data), hoursAfterStart(data, 6));
+  assert.equal(summary.settled, 3);
+
+  const settledWinner = await readBet(winner.id);
+  assert.equal(settledWinner.outcome, 'loss'); // the home team, participant 1, lost
+  assert.deepEqual(picks(settledWinner), { participant_1: 'loss', participant_2: 'win' });
+  assert.ok(settledWinner.selections.every((s) => s.status === 'resolved'));
+  assert.equal(settledWinner.game.status, 'completed');
+  assert.deepEqual([settledWinner.game.homeScore, settledWinner.game.awayScore], [104, 107]);
+  assert.deepEqual(picks(await readBet(under.id)), { over: 'loss', under: 'win' });
+  const settledPush = await readBet(push.id);
+  assert.equal(settledPush.outcome, 'push');
+  assert.deepEqual(picks(settledPush), { over: 'push', under: 'push' });
+});
+
+test('does not settle twice, from a second pass or from the button', options, async () => {
+  const data = fixture('final');
+  const game = await addGame(data);
+  const config = winnerBet(data);
+  const bet = await addBet(game.id, config, ['participant_1']);
+  const source = sourceOf(data);
+  const now = hoursAfterStart(data, 6);
+  await runAutoSettle(prisma, source, now);
+  const first = await readBet(bet.id);
+
+  assert.equal((await runAutoSettle(prisma, source, now)).gamesChecked, 0);
+  const resolution = resolveBet(config, data, getSportConfig('BASKETBALL'));
+  assert.equal(await settleBet(prisma, bet.id, config, resolution), null);
+  assert.deepEqual(await readBet(bet.id), first);
+});
+
+test('a postponed game is flagged first and voided a day later', options, async () => {
+  const data = fixture('postponed');
+  const game = await addGame(data);
+  const bet = await addBet(game.id, winnerBet(data), ['participant_1', 'participant_2']);
+
+  await runAutoSettle(prisma, sourceOf(data), hoursAfterStart(data, 3));
+  const held = await readBet(bet.id);
+  assert.equal(held.outcome, 'pending');
+  assert.equal(held.needsAdminResolution, true);
+  assert.match(held.adminResolutionNotes || '', /postponed/);
+  assert.equal(held.game.status, 'postponed');
+  assert.equal(held.game.homeScore, null);
+  assert.deepEqual(picks(held), { participant_1: null, participant_2: null });
+
+  await runAutoSettle(prisma, sourceOf(data), hoursAfterStart(data, 25));
+  const voided = await readBet(bet.id);
+  assert.equal(voided.outcome, 'void');
+  assert.equal(voided.needsAdminResolution, false);
+  assert.deepEqual(picks(voided), { participant_1: 'void', participant_2: 'void' });
+});
+
+test('a postponed game that is played after all is settled normally', options, async () => {
+  const data = fixture('final');
+  const game = await addGame(data);
+  const bet = await addBet(game.id, winnerBet(data), ['participant_2']);
+  const postponed = setStatus(fixture('final'), 'STATUS_POSTPONED', 'post', false);
+  await runAutoSettle(prisma, sourceOf(postponed), hoursAfterStart(data, 1));
+  assert.equal((await readBet(bet.id)).needsAdminResolution, true);
+  await runAutoSettle(prisma, sourceOf(data), hoursAfterStart(data, 6));
+  const settled = await readBet(bet.id);
+  assert.equal(settled.needsAdminResolution, false);
+  assert.deepEqual(picks(settled), { participant_2: 'win' });
+});
+
+test('a game that has not ended stays pending without a flag', options, async () => {
+  const data = setStatus(fixture('final'), 'STATUS_IN_PROGRESS', 'in', false);
+  const game = await addGame(data);
+  const bet = await addBet(game.id, winnerBet(data), ['participant_1']);
+  await runAutoSettle(prisma, sourceOf(data), hoursAfterStart(data, 1));
+  const saved = await readBet(bet.id);
+  assert.equal(saved.outcome, 'pending');
+  assert.equal(saved.needsAdminResolution, false);
+  assert.equal(saved.game.status, 'in_progress');
+});
+
+test('a doubtful result is left unsettled with the reason', options, async () => {
+  const data = fixture('final');
+  const game = await addGame(data);
+  const bet = await addBet(game.id, winnerBet(data), ['participant_1']);
+  competitor(data, 'home').linescores[0].displayValue = '99';
+  await runAutoSettle(prisma, sourceOf(data), hoursAfterStart(data, 6));
+  const saved = await readBet(bet.id);
+  assert.equal(saved.outcome, 'pending');
+  assert.equal(saved.needsAdminResolution, true);
+  assert.match(saved.adminResolutionNotes || '', /quarter/i);
+  assert.equal(saved.selections[0].outcome, null);
+});
+
+test('one failing game does not stop the others; it is flagged once overdue', options, async () => {
+  const good = fixture('final');
+  const bad = fixture('final-overtime');
+  bad.header.competitions[0].date = good.header.competitions[0].date;
+  const badBet = await addBet((await addGame(bad)).id, winnerBet(bad));
+  const goodBet = await addBet((await addGame(good)).id, winnerBet(good));
+
+  await runAutoSettle(prisma, sourceOf(good), hoursAfterStart(good, 6));
+  assert.equal((await readBet(goodBet.id)).outcome, 'loss');
+  assert.equal((await readBet(badBet.id)).needsAdminResolution, false);
+
+  const later = sourceOf(good);
+  await runAutoSettle(prisma, later, hoursAfterStart(good, 13));
+  const flagged = await readBet(badBet.id);
+  assert.equal(flagged.outcome, 'pending');
+  assert.equal(flagged.needsAdminResolution, true);
+
+  // Overdue games are asked about once an hour, not on every pass
+  await runAutoSettle(prisma, later, hoursAfterStart(good, 13.1));
+  assert.equal(later.calls.length, 1);
+  await runAutoSettle(prisma, later, hoursAfterStart(good, 14));
+  assert.equal(later.calls.length, 2);
+});
+
+test('other bets and other leagues are not touched', options, async () => {
+  const data = fixture('final');
+  const game = await addGame(data);
+  const spread = await addBet(game.id, { ...winnerBet(data), spread: { direction: '+', value: 3.5 } });
+  const wnba = fixture('final-overtime');
+  const wnbaGame = await prisma.game.create({
+    data: { ...gameFor(wnba), metadata: { ...gameFor(wnba).metadata, league: { id: 'wnba' } } },
+  });
+  const wnbaBet = await addBet(wnbaGame.id, winnerBet(wnba));
+
+  const source = sourceOf(data, wnba);
+  await runAutoSettle(prisma, source, hoursAfterStart(wnba, 6));
+  assert.equal(source.calls.length, 0);
+  assert.equal((await readBet(spread.id)).outcome, 'pending');
+  assert.equal((await readBet(wnbaBet.id)).outcome, 'pending');
+});

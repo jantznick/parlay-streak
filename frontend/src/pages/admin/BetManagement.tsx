@@ -9,7 +9,8 @@ import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { BetListItem } from '../../components/admin/BetListItem';
 import { GameCard } from '../../components/admin/GameCard';
 import { GameFilters } from '../../components/admin/GameFilters';
-import type { Bet, Game, SportConfig } from '../../interfaces';
+import { BetsNeedingReview } from '../../components/admin/BetsNeedingReview';
+import type { Bet, Game, ReviewBet, SportConfig } from '../../interfaces';
 
 
 
@@ -30,6 +31,7 @@ export function BetManagement() {
   const [deletingBet, setDeletingBet] = useState<{ bet: Bet; game: Game } | null>(null);
   const [resolvingBet, setResolvingBet] = useState<string | null>(null);
   const [creatingMoneyline, setCreatingMoneyline] = useState<string | null>(null);
+  const [reviewBets, setReviewBets] = useState<ReviewBet[]>([]);
   const abortControllerRef = useRef<AbortController | null>(null);
 
   // Load sports configuration on mount
@@ -52,6 +54,17 @@ export function BetManagement() {
     };
     loadSports();
   }, []);
+
+  // Reload the bets that need a look whenever the games on the page change
+  useEffect(() => {
+    api.getBetsNeedingReview()
+      .then((response) => {
+        if (response.success && response.data) {
+          setReviewBets((response.data as { bets: ReviewBet[] }).bets);
+        }
+      })
+      .catch((error) => console.error('Failed to load bets needing review:', error));
+  }, [games]);
 
   // Update league when sport changes
   useEffect(() => {
@@ -420,6 +433,8 @@ export function BetManagement() {
             <p className="text-red-400">{error}</p>
           </div>
         )}
+
+        <BetsNeedingReview bets={reviewBets} />
 
         {/* Games List */}
         <div className="space-y-4">

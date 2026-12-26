@@ -1,0 +1,145 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { assessGame, findBetProblem, isAutoSettleGame, isSimpleBet } from '../src/services/autoSettleRules';
+import { getWinningSide } from '../src/services/betSettlement.service';
+import { mapEspnStatus } from '../src/services/espnStatus';
+import { hasGameStarted } from '../src/utils/parlayValidation';
+import { competitor, fixture, gameFor, hoursAfterStart, overUnderBet, setStatus, winnerBet } from './helpers';
+
+const assess = (data: any, hours = 24, game = gameFor(data)) => assessGame(data, game, hoursAfterStart(data, hours));
+
+test('a finished game gives its final score, overtime included', () => {
+  const regular = assess(fixture('final'));
+  assert.equal(regular.kind, 'final');
+  assert.deepEqual(regular.kind === 'final' && [regular.homeScore, regular.awayScore], [104, 107]);
+
+  const overtime = assess(fixture('final-overtime'));
+  assert.deepEqual(overtime.kind === 'final' && [overtime.homeScore, overtime.awayScore], [113, 117]);
+});
+
+test('a postponed game is held for 24 hours, then voided', () => {
+  assert.equal(assess(fixture('postponed'), 2).kind, 'called_off');
+  assert.equal(assess(fixture('postponed'), 23.9).kind, 'called_off');
+  assert.equal(assess(fixture('postponed'), 24).kind, 'void');
+});
+
+test('a canceled game is handled like a postponed one', () => {
+  const data = setStatus(fixture('postponed'), 'STATUS_CANCELED', 'post', false);
+  const result = assess(data, 30);
+  assert.equal(result.kind, 'void');
+  assert.equal(result.kind === 'void' && result.status, 'canceled');
+});
+
+test('an unfinished game waits, and needs a look after 12 hours', () => {
+  assert.equal(assess(fixture('scheduled'), 0.5).kind, 'waiting');
+  const live = setStatus(fixture('final'), 'STATUS_IN_PROGRESS', 'in', false);
+  assert.equal(assess(live, 2).kind, 'waiting');
+  assert.equal(assess(live, 12).kind, 'uncertain');
+});
+
+test('a suspended game is not final', () => {
+  const data = setStatus(fixture('final'), 'STATUS_SUSPENDED', 'post', false);
+  assert.equal(assess(data, 3).kind, 'waiting');
+  assert.equal(assess(data, 13).kind, 'uncertain');
+});
+
+test('a forfeit is left for a person', () => {
+  const data = setStatus(fixture('final'), 'STATUS_FORFEIT', 'post', true);
+  assert.equal(assess(data).kind, 'uncertain');
+});
+
+test('waits ten minutes after the last play', () => {
+  const data = fixture('final');
+  const end = new Date(data.meta.lastPlayWallClock).getTime();
+  assert.equal(assessGame(data, gameFor(data), new Date(end + 9 * 60 * 1000)).kind, 'waiting');
+  assert.equal(assessGame(data, gameFor(data), new Date(end + 10 * 60 * 1000)).kind, 'final');
+});
+
+test('without a last-play time, waits until four hours after the start', () => {
+  const data = fixture('final');
+  delete data.meta;
+  assert.equal(assess(data, 3.9).kind, 'waiting');
+  assert.equal(assess(data, 4).kind, 'final');
+});
+
+const doubtful: Array<[string, (data: any) => void]> = [
+  ['a tied final score', (d) => {
+    for (const side of ['home', 'away'] as const) {
+      competitor(d, side).score = '104';
+      competitor(d, side).linescores = [26, 26, 26, 26].map((n) => ({ displayValue: String(n) }));
+    }
+  }],
+  ['a missing score', (d) => { delete competitor(d, 'home').score; }],
+  ['a 0-0 final', (d) => { competitor(d, 'home').score = '0'; competitor(d, 'away').score = '0'; }],
+  ['a winner that does not match the score', (d) => { competitor(d, 'home').winner = true; }],
+  ['quarters that do not add up', (d) => { competitor(d, 'home').linescores[0].displayValue = '99'; }],
+  ['missing quarters', (d) => { competitor(d, 'home').linescores = []; }],
+  ['no competitors', (d) => { d.header.competitions[0].competitors = []; }],
+];
+for (const [name, change] of doubtful) {
+  test(`leaves the game unsettled with ${name}`, () => {
+    const data = fixture('final');
+    const game = gameFor(data);
+    change(data);
+    assert.equal(assess(data, 24, game).kind, 'uncertain');
+  });
+}
+
+test('leaves the game unsettled when the source answers with nothing or another game', () => {
+  const data = fixture('final');
+  const game = gameFor(data);
+  const now = hoursAfterStart(data, 24);
+  assert.equal(assessGame(null, game, now).kind, 'uncertain');
+  assert.equal(assessGame({}, game, now).kind, 'uncertain');
+  assert.equal(assessGame(fixture('final-overtime'), game, now).kind, 'uncertain');
+});
+
+test('only plain full-game team bets count as simple', () => {
+  const data = fixture('final');
+  const winner = winnerBet(data);
+  const line = overUnderBet(data, 'home', 100.5);
+  assert.equal(isSimpleBet(winner), true);
+  assert.equal(isSimpleBet(line), true);
+  assert.equal(isSimpleBet({ ...winner, spread: { direction: '+', value: 3.5 } }), false);
+  assert.equal(isSimpleBet({ ...line, participant: { ...line.participant, subject_type: 'PLAYER' } }), false);
+  assert.equal(isSimpleBet({ ...line, participant: { ...line.participant, time_period: 'Q1' } }), false);
+  assert.equal(isSimpleBet({ ...line, participant: { ...line.participant, metric: 'rebounds' } }), false);
+  assert.equal(isSimpleBet(null), false);
+});
+
+test('only NBA games qualify', () => {
+  assert.equal(isAutoSettleGame({ sport: 'BASKETBALL', metadata: { league: { id: 'nba' } } }), true);
+  assert.equal(isAutoSettleGame({ sport: 'BASKETBALL', metadata: { league: { id: 'wnba' } } }), false);
+  assert.equal(isAutoSettleGame({ sport: 'HOCKEY', metadata: { league: { id: 'nhl' } } }), false);
+  assert.equal(isAutoSettleGame({ sport: 'BASKETBALL', metadata: null }), false);
+});
+
+test('spots a bet that does not belong to the game', () => {
+  const data = fixture('final');
+  const other = fixture('final-overtime');
+  assert.equal(findBetProblem(winnerBet(data), data), null);
+  assert.ok(findBetProblem(winnerBet(other), data));
+  assert.ok(findBetProblem(overUnderBet(other, 'home', 100.5), data));
+  assert.ok(findBetProblem({ ...overUnderBet(data, 'home', 1), threshold: 'abc' as any }, data));
+});
+
+test('a missing number is an error, not a push', () => {
+  const bet = overUnderBet(fixture('final'), 'home', 100);
+  assert.equal(getWinningSide(bet, { resolved: true, resolutionStatSnapshot: { participant: { stat: 100 }, threshold: 100 } }), null);
+  assert.throws(() => getWinningSide(bet, { resolved: true, resolutionStatSnapshot: { threshold: 100 } }));
+});
+
+test('ESPN statuses map to ours; postponed is never "completed"', () => {
+  assert.equal(mapEspnStatus({ name: 'STATUS_FINAL', state: 'post', completed: true }), 'completed');
+  assert.equal(mapEspnStatus({ name: 'STATUS_POSTPONED', state: 'post', completed: false }), 'postponed');
+  assert.equal(mapEspnStatus({ name: 'STATUS_CANCELED', state: 'post', completed: false }), 'canceled');
+  assert.equal(mapEspnStatus({ name: 'STATUS_IN_PROGRESS', state: 'in' }), 'in_progress');
+  assert.equal(mapEspnStatus({ name: 'STATUS_SCHEDULED', state: 'pre' }), 'scheduled');
+  assert.equal(mapEspnStatus(undefined), 'scheduled');
+});
+
+test('picks close at the start time even if the saved status is old', () => {
+  assert.equal(hasGameStarted({ status: 'scheduled', startTime: new Date(Date.now() - 1000) }), true);
+  assert.equal(hasGameStarted({ status: 'scheduled', startTime: new Date(Date.now() + 60000) }), false);
+  assert.equal(hasGameStarted({ status: 'postponed', startTime: new Date(Date.now() + 60000) }), true);
+});

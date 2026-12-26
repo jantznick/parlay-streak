@@ -49,11 +49,19 @@ export function validateParlayNotLocked(parlay: any): void {
 }
 
 /**
+ * A game's saved status can lag behind, so its start time counts too.
+ * Otherwise a pick could be made after the game began and still be settled as a win.
+ */
+export function hasGameStarted(game: { status: string; startTime: Date }): boolean {
+  return game.status !== 'scheduled' || game.startTime <= new Date();
+}
+
+/**
  * Validates that a game has not started
  * @throws Error with 400 status if game has started
  */
 export function validateGameNotStarted(game: any, context: string = 'Cannot add bets from games that have already started'): void {
-  if (game.status !== 'scheduled') {
+  if (hasGameStarted(game)) {
     const error: any = new Error(context);
     error.status = 400;
     error.code = 'GAME_STARTED';

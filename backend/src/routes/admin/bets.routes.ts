@@ -5,7 +5,9 @@ import { requireFeature } from '../../middleware/featureFlags';
 import { PrismaClient } from '@prisma/client';
 import { logger } from '../../utils/logger';
 import { resolveBet, getSportConfig } from '../../services/betResolution.service';
+import { settleBet } from '../../services/betSettlement.service';
 import { ApiSportsService } from '../../services/apiSports.service';
+import { OVERDUE_MS } from '../../services/autoSettleRules';
 import { generateDisplayText } from './utils/betDisplayText';
 import type { BetConfig } from '../../interfaces';
 
@@ -120,6 +122,41 @@ router.post('/', requireAuth, requireAdmin, requireFeature('ADMIN_BET_MANAGEMENT
     res.status(500).json({
       success: false,
       error: { message: error.message || 'Failed to create bet', code: 'SERVER_ERROR' }
+    });
+  }
+});
+
+/**
+ * @swagger
+ * /api/admin/bets/needs-review:
+ *   get:
+ *     summary: Unsettled bets that a person has to look at, whatever their date
+ *     tags: [Admin]
+ */
+router.get('/needs-review', requireAuth, requireAdmin, requireFeature('ADMIN_BET_MANAGEMENT'), async (req: Request, res: Response) => {
+  try {
+    const bets = await prisma.bet.findMany({
+      where: {
+        outcome: 'pending',
+        OR: [
+          { needsAdminResolution: true },
+          // Kinds of bets that are not settled automatically show up here once their game is long over
+          { game: { startTime: { lte: new Date(Date.now() - OVERDUE_MS) } } }
+        ]
+      },
+      include: {
+        game: { select: { homeTeam: true, awayTeam: true, startTime: true, status: true } }
+      },
+      orderBy: { game: { startTime: 'desc' } },
+      take: 100
+    });
+
+    res.json({ success: true, data: { bets } });
+  } catch (error: any) {
+    logger.error('Error loading bets that need review', { error });
+    res.status(500).json({
+      success: false,
+      error: { message: error.message || 'Failed to load bets that need review', code: 'SERVER_ERROR' }
     });
   }
 });
@@ -354,13 +391,13 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
           error: { 
             message: 'Failed to fetch game data from ESPN API (empty response)',
             code: 'GAME_DATA_FETCH_FAILED',
-            url: `ESPN API: /${sport}/${leagueId}/scoreboard/${externalGameId}`
+            url: `ESPN API: /${sport}/${leagueId}/summary?event=${externalGameId}`
           }
         });
       }
 
       // Check if game has scores/status indicating it has started
-      const gameStatusFromApi = gameData?.header?.competitions?.filter((competition: any) => competition.id === externalGameId)?.status?.type?.state;
+      const gameStatusFromApi = gameData?.header?.competitions?.find((competition: any) => String(competition.id) === String(externalGameId))?.status?.type?.state;
       logger.info('Game data fetched successfully', { 
         gameId: externalGameId,
         apiGameStatus: gameStatusFromApi,
@@ -380,7 +417,7 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
       }
 
     } catch (error: any) {
-      const errorUrl = `ESPN API: /${sport}/${leagueId}/scoreboard/${externalGameId}`;
+      const errorUrl = `ESPN API: /${sport}/${leagueId}/summary?event=${externalGameId}`;
       logger.error(`Error fetching game data from ESPN API in bet resolution: ${error.message || error.name || 'Unknown error'}`);
       logger.error(`URL: ${errorUrl}`);
       logger.error(`Parameters: betId=${betId}, sport=${sport}, league=${leagueId}, gameId=${externalGameId}, gameExternalId=${bet.game.externalId}`);
@@ -441,90 +478,15 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
       });
     }
 
-    // Update bet in database
-    const updatedBet = await prisma.bet.update({
-      where: { id: betId },
-      data: {
-        outcome: resolutionResult.outcome || 'pending',
-        resolvedAt: resolutionResult.resolutionUTCTime || new Date(),
-        lastFetchedAt: new Date(),
-        metadata: {
-          ...((bet.metadata as any) || {}),
-          resolution: {
-            resolutionEventTime: resolutionResult.resolutionEventTime,
-            resolutionUTCTime: resolutionResult.resolutionUTCTime,
-            resolutionQuarter: resolutionResult.resolutionQuarter,
-            resolutionStatSnapshot: resolutionResult.resolutionStatSnapshot
-          }
-        }
-      }
-    });
-
-    // Update all user bet selections for this bet
-    // Determine the winning side based on the actual stat values
-    let winningSide: string | null = null;
-    const statSnapshot = resolutionResult.resolutionStatSnapshot as any;
-    
-    if (betConfig.type === 'COMPARISON') {
-      // For COMPARISON bets, determine which participant won
-      if (statSnapshot?.participant_1?.adjustedStat > statSnapshot?.participant_2?.adjustedStat) {
-        winningSide = 'participant_1';
-      } else if (statSnapshot?.participant_1?.adjustedStat < statSnapshot?.participant_2?.adjustedStat) {
-        winningSide = 'participant_2';
-      }
-      // If equal, it's a push (winningSide stays null)
-    } else if (betConfig.type === 'THRESHOLD') {
-      // For threshold bets, determine if over or under won based on actual stat
-      const participantStat = statSnapshot?.participant?.stat;
-      const threshold = statSnapshot?.threshold;
-      
-      if (participantStat > threshold) {
-        winningSide = 'over';
-      } else if (participantStat < threshold) {
-        winningSide = 'under';
-      }
-      // If equal, it's a push (winningSide stays null)
-    }
-
-    // Update user bet selections
-    const userSelections = await prisma.userBetSelection.findMany({
-      where: { betId: betId }
-    });
-
-    let updatedSelections = 0;
-    for (const selection of userSelections) {
-      let selectionOutcome: 'win' | 'loss' | 'push' = 'loss';
-      
-      if (resolutionResult.outcome === 'push' || winningSide === null) {
-        // Push: stat equals threshold or participants tied
-        selectionOutcome = 'push';
-      } else if (selection.selectedSide === winningSide) {
-        // User selected the winning side
-        selectionOutcome = 'win';
-      } else {
-        // User selected the losing side
-        selectionOutcome = 'loss';
-      }
-
-      // Update selection status to resolved and store the outcome
-      await prisma.userBetSelection.update({
-        where: { id: selection.id },
-        data: {
-          status: 'resolved',
-          outcome: selectionOutcome
-        }
+    // Save the result on the bet and on every pick, together
+    const saved = await settleBet(prisma, betId, betConfig, resolutionResult);
+    if (!saved) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'Bet was already resolved', code: 'ALREADY_RESOLVED' }
       });
-      
-      logger.info('Updated user bet selection', {
-        selectionId: selection.id,
-        userId: selection.userId,
-        selectedSide: selection.selectedSide,
-        outcome: selectionOutcome,
-        winningSide
-      });
-      
-      updatedSelections++;
     }
+    const { bet: updatedBet, updatedSelections } = saved;
 
     logger.info('Bet resolved successfully', {
       betId,
