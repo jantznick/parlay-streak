@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatHandResult } from '../../utils/betSides';
 import { formatDateWithTime } from '../../utils/formatting';
 import type { BetListItemProps } from '../../interfaces';
 
@@ -74,6 +75,12 @@ export function BetListItem({
               Entered by {byHand.by.username}, {formatDateWithTime(byHand.at)}: {byHand.reason}
             </div>
           )}
+          {bet.metadata?.corrections?.map((correction) => (
+            <div key={correction.at} className="text-xs text-slate-400 mt-1">
+              Corrected from "{formatHandResult(bet, game, correction.from)}" to "{formatHandResult(bet, game, correction.to)}" by{' '}
+              {correction.by.username}, {formatDateWithTime(correction.at)}: {correction.reason}
+            </div>
+          ))}
         </div>
       </div>
 
@@ -96,15 +103,13 @@ export function BetListItem({
         >
           {resolvingBet === bet.id ? 'Resolving...' : 'Resolve'}
         </button>
-        {bet.outcome === 'pending' && (
-          <button
-            onClick={() => onSettleByHand(bet, game)}
-            disabled={game.status === 'scheduled' && new Date(game.startTime) > new Date()}
-            className="px-3 py-1.5 text-xs bg-slate-700 hover:bg-slate-600 disabled:text-slate-500 text-white rounded transition"
-          >
-            Enter result
-          </button>
-        )}
+        <button
+          onClick={() => onSettleByHand(bet, game)}
+          disabled={bet.outcome === 'pending' && game.status === 'scheduled' && new Date(game.startTime) > new Date()}
+          className="px-3 py-1.5 text-xs bg-slate-700 hover:bg-slate-600 disabled:text-slate-500 text-white rounded transition"
+        >
+          {bet.outcome === 'pending' ? 'Enter result' : 'Correct'}
+        </button>
         <button
           onClick={() => onEdit(bet, game)}
           className="px-3 py-1.5 text-xs bg-slate-700 hover:bg-slate-600 text-white rounded transition"

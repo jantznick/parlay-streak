@@ -203,7 +203,8 @@ export async function checkForCorrections(
     if (!isAutoSettleGame(game)) continue;
     const bets = game.bets.filter((bet) => {
       const metadata = bet.metadata as any;
-      return metadata?.resolution && !metadata.correctionCheck;
+      // Once an admin has corrected a bet, a person has the last word
+      return metadata?.resolution && !metadata.correctionCheck && !metadata.corrections;
     });
     // A failed attempt is tried again after an hour.
     if (bets.length === 0 || bets.every((bet) => bet.lastFetchedAt && bet.lastFetchedAt > ago(OVERDUE_RECHECK_MS))) continue;
@@ -217,7 +218,8 @@ export async function checkForCorrections(
           ? findCorrection(bet, gameData, game.sport)
           : `Settled, but the game is no longer listed as final${'reason' in assessment ? `: ${assessment.reason}` : '.'}`;
         await prisma.bet.updateMany({
-          where: { id: bet.id, outcome: bet.outcome },
+          // Not if an admin corrected it in the meantime
+          where: { id: bet.id, updatedAt: bet.updatedAt },
           data: {
             lastFetchedAt: now,
             metadata: { ...(bet.metadata as Prisma.JsonObject), correctionCheck: { at: now.toISOString(), changed: !!reason } },

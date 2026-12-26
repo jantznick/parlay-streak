@@ -22,14 +22,12 @@ export function BetsNeedingReview({ bets, onSettleByHand }: { bets: ReviewBet[];
                 {bet.adminResolutionNotes || 'Not settled yet.'}
               </div>
             </div>
-            {bet.outcome === 'pending' && (
-              <button
-                onClick={() => onSettleByHand(bet)}
-                className="px-3 py-1.5 text-xs bg-slate-700 hover:bg-slate-600 text-white rounded transition whitespace-nowrap"
-              >
-                Enter result
-              </button>
-            )}
+            <button
+              onClick={() => onSettleByHand(bet)}
+              className="px-3 py-1.5 text-xs bg-slate-700 hover:bg-slate-600 text-white rounded transition whitespace-nowrap"
+            >
+              {bet.outcome === 'pending' ? 'Enter result' : 'Correct'}
+            </button>
           </li>
         ))}
       </ul>

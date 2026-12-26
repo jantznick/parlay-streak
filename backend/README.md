@@ -89,7 +89,7 @@ While the server runs, it checks started NBA games every 5 minutes and settles c
 - **Postponed or canceled:** left pending with a note, then voided if that has not changed 24 hours after the planned start.
 - **Voided:** bets on a player who did not play, and overtime bets when there was no overtime. A player who played but not in that quarter has 0. The published rules do not cover these.
 - **Doubtful** (numbers that do not add up, a player who is not listed, a tie, no result after 12 hours): never settled. It is listed under "Needs a look" on the admin page with the reason.
-- **Corrected afterwards:** 36 hours after the start each settled bet is compared with ESPN once more. A settled result is final; if it would end differently now, the bet is on the same list for 14 days with both numbers.
+- **Corrected afterwards:** 36 hours after the start each settled bet is compared with ESPN once more. A settled result never changes by itself; if it would end differently now, the bet is on the same list for 14 days with both numbers, and an admin can correct it.
 - **By hand:** event bets and other leagues, with "Enter result" (below).
 
 Turn it off with `FEATURE_AUTO_SETTLE=false`. The rules are in `src/services/autoSettleRules.ts`, and how each number is read is in `shared/config/sports/basketball.ts`.
@@ -98,7 +98,13 @@ Turn it off with `FEATURE_AUTO_SETTLE=false`. The rules are in `src/services/aut
 
 "Enter result" on the admin page (`POST /api/admin/bets/:betId/settle-by-hand`) settles an unsettled bet with a winning side, a push or a void, event bets included. A reason is required; it is kept with the admin's name and the time in the bet's `metadata.settledByHand`, which only admins receive. Picks, parlays and streaks are updated by the same code as automatic settling, dated by the end of the game (2.5 hours after the start if the end is not known).
 
-A void is possible once the game has started or is postponed or canceled. A result needs a finished game, or 12 hours since the start. A bet that is already settled cannot be changed.
+A void is possible once the game has started or is postponed or canceled. A result needs a finished game, or 12 hours since the start. 
+
+### Correcting a settled result
+
+"Correct" on a settled bet (`POST /api/admin/bets/:betId/correct`) gives it another result, with a required reason. In one transaction, everything the bet did to each player who picked it is taken back, its finished parlays are opened again, and both are counted anew with the new outcome. Streaks are then worked out again from the bet's own place in time, so results that came later move along; points and leaderboards follow. A correction can itself be corrected. Each one is kept in the bet's `metadata.corrections` with the old and new result, who, when and why.
+
+Insurance keeps the price that was paid, even if the streak was a different one after the correction. The 36-hour comparison with ESPN skips corrected bets. The code is in `src/services/betCorrection.service.ts`.
 
 ## Parlays and streaks
 

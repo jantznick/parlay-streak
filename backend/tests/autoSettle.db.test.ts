@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { PrismaClient } from '@prisma/client';
 import { checkForCorrections, runAutoSettle } from '../src/services/autoSettle.service';
 import { resolveBet, getSportConfig } from '../src/services/betResolution.service';
+import { correctResult } from '../src/services/betCorrection.service';
 import { settleBet } from '../src/services/betSettlement.service';
 import { boxScoreLine, competitor, fixture, gameFor, hoursAfterStart, line, overUnderBet, participant, setStatus, versus, winnerBet } from './helpers';
 
@@ -233,6 +234,23 @@ test('a number corrected after settling is listed once and changes no result', o
 
   assert.equal(await checkForCorrections(prisma, source, hoursAfterStart(data, 60)), 0);
   assert.equal(source.calls.length, 1);
+});
+
+test('a bet an admin has corrected is not compared with ESPN again', options, async () => {
+  const data = fixture('final-overtime');
+  const bet = await addBet((await addGame(data)).id, line(participant('PLAYER', TATUM), 23.5), ['over']);
+  await runAutoSettle(prisma, sourceOf(data), hoursAfterStart(data, 6));
+  const settledAt = (await readBet(bet.id)).resolvedAt;
+  const admin = { id: 'a', username: 'boss' };
+  await correctResult(prisma, bet.id, { result: 'void', reason: 'x', admin }, hoursAfterStart(data, 7));
+  await correctResult(prisma, bet.id, { result: 'under', reason: 'y', admin }, hoursAfterStart(data, 8));
+
+  const source = sourceOf(data);
+  assert.equal(await checkForCorrections(prisma, source, hoursAfterStart(data, 40)), 0);
+  assert.equal(source.calls.length, 0);
+  const saved = await readBet(bet.id);
+  assert.deepEqual([saved.outcome, picks(saved)], ['loss', { over: 'loss' }]);
+  assert.deepEqual(saved.resolvedAt, settledAt);
 });
 
 test('event bets and other leagues are not touched', options, async () => {

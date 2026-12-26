@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../../services/api';
-import { getBetSideLabels } from '../../utils/betSides';
+import { getHandResults } from '../../utils/betSides';
 import { Modal } from '../common/Modal';
 import type { Bet, Game } from '../../interfaces';
 
@@ -11,26 +11,21 @@ interface SettleByHandModalProps {
   onSettled: () => void;
 }
 
-/** Enter a bet's result, or void it, when it cannot be settled automatically */
+/** Enter or void the result of an unsettled bet, or correct a settled one */
 export function SettleByHandModal({ bet, game, onClose, onSettled }: SettleByHandModalProps) {
   const [result, setResult] = useState('');
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { side1, side2 } = getBetSideLabels(bet, game);
-  const options = [
-    { value: side1.value, label: `${side1.label} won` },
-    { value: side2.value, label: `${side2.label} won` },
-    { value: 'push', label: 'Push: exactly on the line' },
-    { value: 'void', label: 'Void: the bet does not count' },
-  ];
+  const correcting = bet.outcome !== 'pending';
+  const options = getHandResults(bet, game);
 
   const save = async () => {
     setSaving(true);
     setError(null);
     try {
-      const response = await api.settleBetByHand(bet.id, result, reason.trim());
+      const response = await (correcting ? api.correctBet : api.settleBetByHand).call(api, bet.id, result, reason.trim());
       if (response.success) {
         onSettled();
         return;
@@ -43,7 +38,7 @@ export function SettleByHandModal({ bet, game, onClose, onSettled }: SettleByHan
   };
 
   return (
-    <Modal isOpen onClose={onClose} title="Enter result" subtitle={`${game.awayTeam} @ ${game.homeTeam}`} size="sm">
+    <Modal isOpen onClose={onClose} title={correcting ? 'Correct result' : 'Enter result'} subtitle={`${game.awayTeam} @ ${game.homeTeam}`} size="sm">
       <div className="p-6 space-y-4">
         <p className="text-white font-medium">{bet.displayTextOverride || bet.displayText}</p>
         <fieldset className="space-y-2">
@@ -73,7 +68,9 @@ export function SettleByHandModal({ bet, game, onClose, onSettled }: SettleByHan
           />
         </label>
         <p className="text-xs text-slate-400">
-          Players' streaks and parlays are updated right away. This cannot be changed afterwards.
+          {correcting
+            ? "The points, parlays and streaks of everyone who picked this bet are worked out again right away."
+            : "Players' streaks and parlays are updated right away."}
         </p>
         {error && <p className="text-sm text-red-400">{error}</p>}
         <div className="flex gap-3 justify-end">

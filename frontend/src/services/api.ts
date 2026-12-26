@@ -230,6 +230,13 @@ class ApiService {
     });
   }
 
+  async correctBet(betId: string, result: string, reason: string) {
+    return this.request(`/api/admin/bets/${betId}/correct`, {
+      method: 'POST',
+      body: JSON.stringify({ result, reason }),
+    });
+  }
+
   // Parlay endpoints
   async startParlay(betId: string, selectedSide: string, existingSelectionId?: string) {
     return this.request('/api/parlays/start', {
