@@ -1,4 +1,5 @@
 import { logger } from '../utils/logger';
+import { mapEspnStatus } from './espnStatus';
 import type { EspnEvent, EspnLeague, EspnApiResponse, ApiSportsGame } from '../interfaces';
 
 // Re-export interfaces for backward compatibility
@@ -164,10 +165,11 @@ export class ApiSportsService {
    * @returns Full game data with boxscore and plays
    */
   async getGameData(sport: string, league: string, gameId: string): Promise<any> {
-    // Build URL: /sports/{sport}/{league}/scoreboard/{gameId}
+    // Build URL: /sports/{sport}/{league}/summary?event={gameId}
+    // The summary has the header, boxscore and plays that bet resolution reads; scoreboard/{gameId} does not.
     // ESPN API expects lowercase sport names
     const sportLower = sport.toLowerCase();
-    const url = `${this.baseUrl}/${sportLower}/${league}/scoreboard/${gameId}`;
+    const url = `${this.baseUrl}/${sportLower}/${league}/summary?event=${encodeURIComponent(gameId)}`;
     
     logger.info('Fetching game data from ESPN API', { url, sport, sportLower, league, gameId });
 
@@ -280,12 +282,12 @@ export class ApiSportsService {
           }
 
           // Parse status - check both competition and event for status
-          const statusState = competition.status?.type?.state || event.status?.type?.state || 'pre';
-          const status = this.mapEspnStatusToOurStatus(statusState);
+          const status = mapEspnStatus(competition.status?.type || event.status?.type);
+          const wasPlayed = status !== 'postponed' && status !== 'canceled';
 
           // Parse scores
-          const homeScore = homeTeam.score ? parseInt(homeTeam.score) : null;
-          const awayScore = awayTeam.score ? parseInt(awayTeam.score) : null;
+          const homeScore = wasPlayed && homeTeam.score ? parseInt(homeTeam.score) : null;
+          const awayScore = wasPlayed && awayTeam.score ? parseInt(awayTeam.score) : null;
 
           // Parse date/timestamp - check both competition and event for date
           const dateStr = competition.startDate || event.date || (event as any).startDate;
@@ -366,21 +368,6 @@ export class ApiSportsService {
     };
 
     return sportMap[sport.toLowerCase()] || sport.toUpperCase();
-  }
-
-  /**
-   * Map ESPN status to our status format
-   */
-  private mapEspnStatusToOurStatus(espnState: string): string {
-    const statusMap: Record<string, string> = {
-      'pre': 'scheduled',
-      'in': 'in_progress',
-      'post': 'completed',
-      'final': 'completed',
-      'stat_final': 'completed',
-    };
-
-    return statusMap[espnState.toLowerCase()] || 'scheduled';
   }
 
   /**

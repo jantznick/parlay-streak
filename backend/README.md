@@ -74,3 +74,20 @@ backend/
 └── swagger/                  # Swagger/OpenAPI definitions
 ```
 
+
+## Automatic settling
+
+While the server runs, it checks started NBA games every 5 minutes and settles two kinds of bets by itself: which team wins, and one team's points over/under (both full game). Results come from ESPN's free game summary, the same source as the admin Resolve button.
+
+- **Finished:** settled 10 minutes after the last play. Exactly on the line is a push.
+- **Postponed or canceled:** left pending with a note, then voided if that has not changed 24 hours after the planned start.
+- **Doubtful** (tie, missing score, quarters that do not add up, wrong teams, no result after 12 hours): never settled. It is listed under "Not settled, needs a look" on the admin page with the reason.
+- **Everything else** (spreads, players, quarters, other leagues) is still settled by hand.
+
+Turn it off with `FEATURE_AUTO_SETTLE=false`. The rules are in `src/services/autoSettleRules.ts`. Settling a bet does not yet finish parlays or change streaks.
+
+```bash
+npm test                                             # rules only
+TEST_DATABASE_URL=postgresql://... npm test          # also full passes; ERASES games and users in that database
+npm run replay-settling -- 2025-01-05 2025-01-25     # replay past NBA days, no database needed
+```

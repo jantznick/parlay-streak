@@ -1,0 +1,43 @@
+{
+  "header": {
+    "id": "401910194",
+    "competitions": [
+      {
+        "id": "401910194",
+        "date": "2026-12-27T03:30Z",
+        "status": {
+          "type": {
+            "id": "1",
+            "name": "STATUS_SCHEDULED",
+            "state": "pre",
+            "completed": false,
+            "description": "Scheduled",
+            "detail": "Sat, December 26th at 10:30 PM EST",
+            "shortDetail": "12/26 - 10:30 PM EST"
+          }
+        },
+        "competitors": [
+          {
+            "homeAway": "home",
+            "linescores": [],
+            "team": {
+              "id": "12",
+              "displayName": "LA Clippers"
+            }
+          },
+          {
+            "homeAway": "away",
+            "linescores": [],
+            "team": {
+              "id": "29",
+              "displayName": "Memphis Grizzlies"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "meta": {
+    "gameState": "pre"
+  }
+}

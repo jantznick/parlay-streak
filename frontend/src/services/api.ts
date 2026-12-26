@@ -208,6 +208,10 @@ class ApiService {
     });
   }
 
+  async getBetsNeedingReview() {
+    return this.request('/api/admin/bets/needs-review');
+  }
+
   async resolveBet(betId: string) {
     return this.request(`/api/admin/bets/${betId}/resolve`, {
       method: 'POST',

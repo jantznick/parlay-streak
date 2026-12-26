@@ -10,7 +10,8 @@ import {
   validateParlayNotLocked,
   validateExistingSelection,
   validateNewBet,
-  validateParlayNotFull
+  validateParlayNotFull,
+  hasGameStarted
 } from '../utils/parlayValidation';
 import {
   getParlayWithSelections,
@@ -621,7 +622,7 @@ router.patch('/:parlayId', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), asyn
     validateParlayNotLocked(parlay);
 
     // Check if any games have started
-    const anyGameStarted = parlay.selections.some(s => s.bet.game.status !== 'scheduled');
+    const anyGameStarted = parlay.selections.some(s => hasGameStarted(s.bet.game));
     if (anyGameStarted) {
       return res.status(400).json({
         success: false,

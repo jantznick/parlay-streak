@@ -1,0 +1,45 @@
+{
+  "header": {
+    "id": "401705090",
+    "competitions": [
+      {
+        "id": "401705090",
+        "date": "2025-01-10T03:30Z",
+        "status": {
+          "type": {
+            "id": "6",
+            "name": "STATUS_POSTPONED",
+            "state": "post",
+            "completed": false,
+            "description": "Postponed",
+            "detail": "Postponed",
+            "shortDetail": "Postponed"
+          }
+        },
+        "competitors": [
+          {
+            "homeAway": "home",
+            "score": "0",
+            "linescores": [],
+            "team": {
+              "id": "13",
+              "displayName": "Los Angeles Lakers"
+            }
+          },
+          {
+            "homeAway": "away",
+            "score": "0",
+            "linescores": [],
+            "team": {
+              "id": "30",
+              "displayName": "Charlotte Hornets"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "meta": {
+    "gameState": "post"
+  }
+}

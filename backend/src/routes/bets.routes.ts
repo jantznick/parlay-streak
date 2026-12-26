@@ -3,6 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { logger } from '../utils/logger';
 import { requireFeature } from '../middleware/featureFlags';
 import { requireAuth } from '../middleware/auth';
+import { hasGameStarted } from '../utils/parlayValidation';
 import { parseDateAndTimezone, getLocalDateString, getUTCDateRange } from '../utils/dateUtils';
 
 const router = Router();
@@ -186,7 +187,7 @@ router.post('/:betId/select', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), a
     }
 
     // Check if game has started
-    if (bet.game.status !== 'scheduled') {
+    if (hasGameStarted(bet.game)) {
       return res.status(400).json({
         success: false,
         error: { message: 'Cannot select bets for games that have already started', code: 'GAME_STARTED' }
@@ -502,7 +503,7 @@ router.delete('/selections/:selectionId', requireAuth, requireFeature('PUBLIC_BE
     }
 
     // Check if game has started
-    if (selection.bet.game.status !== 'scheduled') {
+    if (hasGameStarted(selection.bet.game)) {
       return res.status(400).json({
         success: false,
         error: { message: 'Cannot delete selection for a game that has already started', code: 'GAME_STARTED' }

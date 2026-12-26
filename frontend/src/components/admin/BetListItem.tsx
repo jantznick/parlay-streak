@@ -60,6 +60,11 @@ export function BetListItem({
           <div className="text-xs text-slate-500">
             {bet.betType}
           </div>
+          {bet.outcome === 'pending' && bet.needsAdminResolution && (
+            <div className="text-xs text-yellow-400 mt-1">
+              Not settled: {bet.adminResolutionNotes}
+            </div>
+          )}
         </div>
       </div>
 

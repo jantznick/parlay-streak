@@ -1,0 +1,81 @@
+{
+  "header": {
+    "id": "401705186",
+    "competitions": [
+      {
+        "id": "401705186",
+        "date": "2025-01-23T03:30Z",
+        "status": {
+          "type": {
+            "id": "3",
+            "name": "STATUS_FINAL",
+            "state": "post",
+            "completed": true,
+            "description": "Final",
+            "detail": "Final/OT",
+            "shortDetail": "Final/OT",
+            "altDetail": "OT"
+          }
+        },
+        "competitors": [
+          {
+            "homeAway": "home",
+            "winner": false,
+            "score": "113",
+            "linescores": [
+              {
+                "displayValue": "34"
+              },
+              {
+                "displayValue": "25"
+              },
+              {
+                "displayValue": "25"
+              },
+              {
+                "displayValue": "19"
+              },
+              {
+                "displayValue": "10"
+              }
+            ],
+            "team": {
+              "id": "12",
+              "displayName": "LA Clippers"
+            }
+          },
+          {
+            "homeAway": "away",
+            "winner": true,
+            "score": "117",
+            "linescores": [
+              {
+                "displayValue": "33"
+              },
+              {
+                "displayValue": "27"
+              },
+              {
+                "displayValue": "21"
+              },
+              {
+                "displayValue": "22"
+              },
+              {
+                "displayValue": "14"
+              }
+            ],
+            "team": {
+              "id": "2",
+              "displayName": "Boston Celtics"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "meta": {
+    "lastPlayWallClock": "2025-01-23T06:22:15Z",
+    "gameState": "post"
+  }
+}

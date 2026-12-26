@@ -1,0 +1,74 @@
+{
+  "header": {
+    "id": "401705084",
+    "competitions": [
+      {
+        "id": "401705084",
+        "date": "2025-01-10T00:00Z",
+        "status": {
+          "type": {
+            "id": "3",
+            "name": "STATUS_FINAL",
+            "state": "post",
+            "completed": true,
+            "description": "Final",
+            "detail": "Final",
+            "shortDetail": "Final"
+          }
+        },
+        "competitors": [
+          {
+            "homeAway": "home",
+            "winner": false,
+            "score": "104",
+            "linescores": [
+              {
+                "displayValue": "23"
+              },
+              {
+                "displayValue": "24"
+              },
+              {
+                "displayValue": "27"
+              },
+              {
+                "displayValue": "30"
+              }
+            ],
+            "team": {
+              "id": "8",
+              "displayName": "Detroit Pistons"
+            }
+          },
+          {
+            "homeAway": "away",
+            "winner": true,
+            "score": "107",
+            "linescores": [
+              {
+                "displayValue": "25"
+              },
+              {
+                "displayValue": "32"
+              },
+              {
+                "displayValue": "25"
+              },
+              {
+                "displayValue": "25"
+              }
+            ],
+            "team": {
+              "id": "9",
+              "displayName": "Golden State Warriors"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "meta": {
+    "lastPlayWallClock": "2025-01-10T02:36:44Z",
+    "gameState": "post"
+  }
+}
