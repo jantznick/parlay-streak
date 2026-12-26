@@ -53,7 +53,7 @@ This will:
 | `FEATURE_AUTH_LOGIN` | `true` | User login endpoint |
 | `FEATURE_AUTH_MAGIC_LINKS` | `true` | Magic link authentication |
 | `FEATURE_PUBLIC_BETS_VIEW` | `true` | Public "today's bets" endpoint |
-| `FEATURE_PUBLIC_LEADERBOARDS` | `true` | Public leaderboards (future) |
+| `FEATURE_PUBLIC_LEADERBOARDS` | `true` | Leaderboards (`/api/leaderboards`), visible without signing in |
 | `FEATURE_USER_PARLAYS` | `true` | User parlay creation (future) |
 | `FEATURE_USER_PROFILE` | `true` | User profile endpoints (future) |
 | `FEATURE_ADMIN_BET_MANAGEMENT` | `true` | Admin bet CRUD operations |

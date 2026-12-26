@@ -144,6 +144,7 @@ npm run preview          # Preview production build
 - Shared constants and utilities
 - Session-based auth setup
 - WebSocket infrastructure
+- Leaderboards (web)
 
 **🚧 In Progress:**
 - Authentication flows
@@ -153,7 +154,6 @@ npm run preview          # Preview production build
 
 **📋 Planned:**
 - Admin dashboard
-- Leaderboards
 - Mobile app
 - Real-time notifications
 

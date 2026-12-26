@@ -92,6 +92,22 @@ A parlay finishes when all its legs are settled, by the Resolve button or automa
 
 Streaks follow the order games ended, not the order results came in. Every result is one row in `streak_history`, and the streak is worked out again from those rows each time, so counting twice is not possible and a late result lands in the right place. The rules are in `src/services/streakRules.ts`.
 
+## Leaderboards
+
+`GET /api/leaderboards/:board`, open to everyone; signed-in players also get their own place. Nothing is stored for it: every request reads the players' streaks and `streak_history`, so a place changes as soon as a result is counted. It returns usernames and streak data only. Turn it off with `FEATURE_PUBLIC_LEADERBOARDS=false`.
+
+| Board | Ranked by |
+|-------|-----------|
+| `current-streak` | the streak now |
+| `longest-streak` | the longest streak ever |
+| `hot-hand` | how much the streak now has grown in the last 24 hours, per hour; after a loss, counted from 0 |
+| `total-points` | all streak points ever won; losses and insurance take nothing off |
+| `monthly`, `weekly` | the longest streak built since the 1st, or since Monday, everyone starting from 0 (midnight US Eastern) |
+
+A result belongs to the time its game ended. Ties share a rank, players with 0 are not listed, and 50 are shown. The rules are in `src/services/leaderboardRules.ts`.
+
+## Tests
+
 ```bash
 npm test                                             # rules only
 TEST_DATABASE_URL=postgresql://... npm test          # also full passes; run `prisma migrate deploy` on it first; ERASES games and users in that database

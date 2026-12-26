@@ -11,6 +11,7 @@ import { ForgotPassword } from './pages/ForgotPassword';
 import { ResetPassword } from './pages/ResetPassword';
 import { BetManagement } from './pages/admin/BetManagement';
 import { Settings } from './pages/Settings';
+import { Leaderboards } from './pages/Leaderboards';
 import { NotFound } from './pages/NotFound';
 
 function PrivateRoute({ children }: { children: React.ReactNode }) {
@@ -83,6 +84,9 @@ function App() {
               </PrivateRoute>
             }
           />
+
+          {/* Open to everyone, signed in or not */}
+          <Route path="/leaderboards" element={<Leaderboards />} />
 
           {/* Public Routes */}
           <Route

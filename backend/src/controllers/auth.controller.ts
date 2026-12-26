@@ -420,8 +420,8 @@ export const requestMagicLink = async (req: Request, res: Response, next: NextFu
         }
         finalUsername = username;
       } else {
-        // Generate username from email if not provided
-        finalUsername = email.split('@')[0] + Math.random().toString(36).substring(7);
+        // Not made from the email address: usernames are public on the leaderboards
+        finalUsername = `player${randomBytes(5).toString('hex')}`;
       }
       
       user = await prisma.user.create({

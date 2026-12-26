@@ -1,4 +1,5 @@
 import type { ApiResponse } from '../interfaces';
+import type { Leaderboard, LeaderboardName } from '@shared/types';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
@@ -144,6 +145,10 @@ class ApiService {
   // Public bets endpoint
   async getTodaysBets(date: string, timezoneOffset: number): Promise<ApiResponse<{ games: any[] }>> {
     return this.request<{ games: any[] }>(`/api/bets/today?date=${date}&timezoneOffset=${timezoneOffset}`);
+  }
+
+  async getLeaderboard(board: LeaderboardName): Promise<ApiResponse<Leaderboard>> {
+    return this.request<Leaderboard>(`/api/leaderboards/${board}`);
   }
 
   // Bet selection endpoints
