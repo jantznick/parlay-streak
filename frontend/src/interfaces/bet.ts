@@ -15,6 +15,7 @@ export interface Bet {
   metadata?: {
     /** Only sent to admins */
     settledByHand?: { result: string; reason: string; by: { id: string; username: string }; at: string };
+    corrections?: Array<{ from: string; to: string; reason: string; by: { id: string; username: string }; at: string }>;
   } | null;
 }
 

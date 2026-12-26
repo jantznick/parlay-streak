@@ -2,7 +2,7 @@
  * Saves a bet's result and the result of every pick on it.
  * Used by automatic settling, the admin's Resolve button and results an admin enters by hand.
  */
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { hasGameStarted } from '../utils/parlayValidation';
 import { OVERDUE_MS } from './autoSettleRules';
 import type { BetConfig } from '../interfaces';
@@ -106,6 +106,36 @@ export function findHandResultProblem(
 /** A game without a saved end is taken to have lasted this long, to keep results in the order games ended. */
 const USUAL_GAME_MS = 2.5 * 60 * 60 * 1000;
 
+/** When a game ended, as far as is known. Never later than now. */
+export function gameEnd(game: { startTime: Date; endTime: Date | null }, now: Date): Date {
+  const end = game.endTime ?? new Date(game.startTime.getTime() + USUAL_GAME_MS);
+  return end > now ? now : end;
+}
+
+export const toWinningSide = (result: HandResult): WinningSide | null =>
+  result === 'push' || result === 'void' ? null : result;
+
+/** The side whose win is saved as the bet's own outcome "win". */
+function ownSide(betConfig: unknown): WinningSide {
+  const config = betConfig as BetConfig | null;
+  if (config?.type === 'THRESHOLD') return config.operator === 'UNDER' ? 'under' : 'over';
+  return config?.type === 'EVENT' ? 'yes' : 'participant_1';
+}
+
+export function toBetOutcome(config: unknown, result: HandResult): string {
+  if (result === 'push' || result === 'void') return result;
+  return result === ownSide(config) ? 'win' : 'loss';
+}
+
+/** The other way around: which result a settled bet has. */
+export function toHandResult(config: unknown, outcome: string): HandResult {
+  if (outcome === 'push' || outcome === 'void') return outcome;
+  const own = ownSide(config);
+  if (outcome === 'win') return own;
+  const opposite = { participant_1: 'participant_2', over: 'under', under: 'over', yes: 'no' } as const;
+  return opposite[own as keyof typeof opposite];
+}
+
 /** Save a result an admin entered, with who, when and why. Returns null if the bet is no longer pending. */
 export async function settleByHand(
   prisma: PrismaClient,
@@ -114,18 +144,11 @@ export async function settleByHand(
   now: Date
 ) {
   const { result, reason, admin } = entry;
-  const winningSide = result === 'push' || result === 'void' ? null : result;
-  // A bet's own outcome is "win" when its first side won, or for an UNDER bet when under won.
-  const config = bet.config as BetConfig | null;
-  const ownSide = config?.type === 'THRESHOLD' && config.operator === 'UNDER' ? 'under' : 'over';
-  const won = winningSide !== null && ['participant_1', 'yes', ownSide].includes(winningSide);
-  const end = bet.game.endTime ?? new Date(bet.game.startTime.getTime() + USUAL_GAME_MS);
-
   return saveResult(prisma, bet.id, {
-    outcome: result === 'push' || result === 'void' ? result : won ? 'win' : 'loss',
-    resolvedAt: result === 'void' || end > now ? now : end,
+    outcome: toBetOutcome(bet.config, result),
+    resolvedAt: result === 'void' ? now : gameEnd(bet.game, now),
     metadata: { settledByHand: { result, reason, by: admin, at: now } },
-    winningSide,
+    winningSide: toWinningSide(result),
     pickOutcomeWithoutWinner: result === 'void' ? 'void' : 'push',
   });
 }
@@ -163,25 +186,23 @@ async function saveResult(
       },
     });
 
-    let updatedSelections = 0;
-    if (result.winningSide === null) {
-      const { count } = await tx.userBetSelection.updateMany({
-        where: { betId },
-        data: { status: 'resolved', outcome: result.pickOutcomeWithoutWinner },
-      });
-      updatedSelections = count;
-    } else {
-      const winners = await tx.userBetSelection.updateMany({
-        where: { betId, selectedSide: result.winningSide },
-        data: { status: 'resolved', outcome: 'win' },
-      });
-      const losers = await tx.userBetSelection.updateMany({
-        where: { betId, selectedSide: { not: result.winningSide } },
-        data: { status: 'resolved', outcome: 'loss' },
-      });
-      updatedSelections = winners.count + losers.count;
-    }
-
+    const updatedSelections = await savePickOutcomes(tx, betId, result.winningSide, result.pickOutcomeWithoutWinner);
     return { bet, updatedSelections };
   });
+}
+
+/** Give every pick on a bet its outcome. Returns how many there are. */
+export async function savePickOutcomes(
+  tx: Prisma.TransactionClient,
+  betId: string,
+  winningSide: WinningSide | null,
+  withoutWinner: 'push' | 'void'
+): Promise<number> {
+  const save = (where: Prisma.UserBetSelectionWhereInput, outcome: string) =>
+    tx.userBetSelection.updateMany({ where: { betId, ...where }, data: { status: 'resolved', outcome } });
+
+  if (winningSide === null) return (await save({}, withoutWinner)).count;
+  const winners = await save({ selectedSide: winningSide }, 'win');
+  const losers = await save({ selectedSide: { not: winningSide } }, 'loss');
+  return winners.count + losers.count;
 }

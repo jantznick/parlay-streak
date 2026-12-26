@@ -5,7 +5,8 @@ import { requireFeature } from '../../middleware/featureFlags';
 import { PrismaClient } from '@prisma/client';
 import { logger } from '../../utils/logger';
 import { resolveBet, getSportConfig } from '../../services/betResolution.service';
-import { findHandResultProblem, handResultsFor, settleBet, settleByHand, voidBet } from '../../services/betSettlement.service';
+import { findHandResultProblem, handResultsFor, settleBet, settleByHand, voidBet, type HandResult } from '../../services/betSettlement.service';
+import { correctResult } from '../../services/betCorrection.service';
 import { applySettledResults } from '../../services/streak.service';
 import { ApiSportsService } from '../../services/apiSports.service';
 import { checkBet, isAutoSettleBet, isAutoSettleGame, OVERDUE_MS } from '../../services/autoSettleRules';
@@ -552,6 +553,34 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
   }
 });
 
+const refuse = (res: Response, status: number, code: string, message: string) =>
+  res.status(status).json({ success: false, error: { message, code } });
+
+/** Reads and checks what "Enter result" and "Correct" have in common. Answers the request itself if it is wrong. */
+async function readHandEntry(req: Request, res: Response) {
+  const { result } = req.body;
+  const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
+  if (!reason || reason.length > 500) {
+    refuse(res, 400, 'VALIDATION_ERROR', 'A reason of at most 500 characters is required');
+    return null;
+  }
+  const bet = await prisma.bet.findUnique({ where: { id: req.params.betId }, include: { game: true } });
+  if (!bet) {
+    refuse(res, 404, 'NOT_FOUND', 'Bet not found');
+    return null;
+  }
+  const allowed = handResultsFor(bet.betType);
+  if (!allowed.includes(result)) {
+    refuse(res, 400, 'VALIDATION_ERROR', `result must be one of: ${allowed.join(', ')}`);
+    return null;
+  }
+  const admin = await prisma.user.findUniqueOrThrow({
+    where: { id: req.session.userId },
+    select: { id: true, username: true }
+  });
+  return { bet, entry: { result: result as HandResult, reason, admin } };
+}
+
 /**
  * @swagger
  * /api/admin/bets/{betId}/settle-by-hand:
@@ -560,45 +589,55 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
  *     tags: [Admin]
  */
 router.post('/:betId/settle-by-hand', requireAuth, requireAdmin, requireFeature('ADMIN_BET_MANAGEMENT'), async (req: Request, res: Response) => {
-  const refuse = (status: number, code: string, message: string) =>
-    res.status(status).json({ success: false, error: { message, code } });
-
   try {
-    const { betId } = req.params;
-    const { result } = req.body;
-    const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
-    if (!reason || reason.length > 500) {
-      return refuse(400, 'VALIDATION_ERROR', 'A reason of at most 500 characters is required');
-    }
-
-    const bet = await prisma.bet.findUnique({ where: { id: betId }, include: { game: true } });
-    if (!bet) return refuse(404, 'NOT_FOUND', 'Bet not found');
+    const read = await readHandEntry(req, res);
+    if (!read) return;
+    const { bet, entry } = read;
     if (bet.outcome !== 'pending') {
-      return refuse(400, 'ALREADY_RESOLVED', `Bet is already resolved with outcome: ${bet.outcome}`);
-    }
-    const allowed = handResultsFor(bet.betType);
-    if (!allowed.includes(result)) {
-      return refuse(400, 'VALIDATION_ERROR', `result must be one of: ${allowed.join(', ')}`);
+      return refuse(res, 400, 'ALREADY_RESOLVED', `Bet is already resolved with outcome: ${bet.outcome}`);
     }
     const now = new Date();
-    const problem = findHandResultProblem(bet.game, result, now);
-    if (problem) return refuse(400, 'TOO_EARLY', problem);
+    const problem = findHandResultProblem(bet.game, entry.result, now);
+    if (problem) return refuse(res, 400, 'TOO_EARLY', problem);
 
-    const admin = await prisma.user.findUniqueOrThrow({
-      where: { id: req.session.userId },
-      select: { id: true, username: true }
-    });
-    const saved = await settleByHand(prisma, bet, { result, reason, admin }, now);
-    if (!saved) return refuse(400, 'ALREADY_RESOLVED', 'Bet was already resolved');
+    const saved = await settleByHand(prisma, bet, entry, now);
+    if (!saved) return refuse(res, 400, 'ALREADY_RESOLVED', 'Bet was already resolved');
     await applySettledResults(prisma);
 
-    logger.info('Bet settled by hand', { betId, result, reason, adminId: admin.id, updatedSelections: saved.updatedSelections });
+    logger.info('Bet settled by hand', { betId: bet.id, result: entry.result, reason: entry.reason, adminId: entry.admin.id, updatedSelections: saved.updatedSelections });
     res.json({ success: true, data: saved });
   } catch (error: any) {
     logger.error('Error settling bet by hand', { error, betId: req.params.betId });
-    refuse(500, 'SERVER_ERROR', error.message || 'Failed to settle bet');
+    refuse(res, 500, 'SERVER_ERROR', error.message || 'Failed to settle bet');
+  }
+});
+
+/**
+ * @swagger
+ * /api/admin/bets/{betId}/correct:
+ *   post:
+ *     summary: Change the result of a settled bet, with the reason, and recount everyone who picked it
+ *     tags: [Admin]
+ */
+router.post('/:betId/correct', requireAuth, requireAdmin, requireFeature('ADMIN_BET_MANAGEMENT'), async (req: Request, res: Response) => {
+  try {
+    const read = await readHandEntry(req, res);
+    if (!read) return;
+    const { bet, entry } = read;
+    if (bet.outcome === 'pending') return refuse(res, 400, 'NOT_SETTLED', 'This bet is not settled yet');
+    // The same limits as for a new result: a bet voided during the game has to wait for its end
+    const problem = findHandResultProblem(bet.game, entry.result, new Date());
+    if (problem) return refuse(res, 400, 'TOO_EARLY', problem);
+
+    const saved = await correctResult(prisma, bet.id, entry);
+    if (!saved) return refuse(res, 400, 'SAME_RESULT', 'The bet already has this result');
+
+    logger.info('Settled bet corrected', { betId: bet.id, result: entry.result, reason: entry.reason, adminId: entry.admin.id, players: saved.players });
+    res.json({ success: true, data: saved });
+  } catch (error: any) {
+    logger.error('Error correcting bet', { error, betId: req.params.betId });
+    refuse(res, 500, 'SERVER_ERROR', error.message || 'Failed to correct bet');
   }
 });
 
 export default router;
-

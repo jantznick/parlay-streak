@@ -53,9 +53,11 @@ export async function applySettledResults(prisma: PrismaClient): Promise<StreakS
 
 async function applyForUser(tx: Tx, userId: string): Promise<StreakSummary> {
   await lockUser(tx, userId);
-  const before = await readLedger(tx, userId);
-  let points = 0;
+  return countDue(tx, userId, await readLedger(tx, userId));
+}
 
+/** Add a row for every due pick and parlay, then work the streak out again. */
+async function countDue(tx: Tx, userId: string, before: Ledger, points = 0): Promise<StreakSummary> {
   const picks = await tx.userBetSelection.findMany({
     where: { ...duePicks, userId },
     include: { bet: { include: { game: true } } },
@@ -94,10 +96,8 @@ async function applyForUser(tx: Tx, userId: string): Promise<StreakSummary> {
         lockedAt: parlay.lockedAt ?? parlay.selections.map((leg) => leg.bet.game.startTime).sort((a, b) => +a - +b)[0],
       },
     });
-    if (result.status === 'void') {
-      await tx.streakHistory.deleteMany({ where: { parlayId: parlay.id, changeType: 'insurance_deducted' } });
-      continue;
-    }
+    // The insurance row of a voided parlay stays, and counts for nothing: see toChange
+    if (result.status === 'void') continue;
     const won = result.status === 'won';
     await addRow(tx, {
       userId,
@@ -111,6 +111,42 @@ async function applyForUser(tx: Tx, userId: string): Promise<StreakSummary> {
 
   await saveStreak(tx, userId, before, points);
   return { parlaysFinished: parlays.length, singlesCounted: picks.length };
+}
+
+export interface TakenBack {
+  before: Ledger;
+  points: number;
+}
+
+/**
+ * First half of correcting a settled bet: take back everything a player got or lost by it, as if the
+ * bet's picks and parlays had not been counted yet. Locks the player until the transaction ends.
+ */
+export async function takeBackResults(tx: Tx, userId: string, betId: string): Promise<TakenBack> {
+  await lockUser(tx, userId);
+  const before = await readLedger(tx, userId);
+  const ofThisBet = { userId, selections: { some: { betId } } };
+  const rows = {
+    userId,
+    changeType: { not: 'insurance_deducted' },
+    OR: [{ selection: { betId } }, { parlay: ofThisBet }],
+  } satisfies Prisma.StreakHistoryWhereInput;
+
+  const won = await tx.streakHistory.aggregate({
+    where: { ...rows, changeType: { in: ['single_win', 'parlay_win'] } },
+    _sum: { changeAmount: true },
+  });
+  await tx.streakHistory.deleteMany({ where: rows });
+  await tx.parlay.updateMany({
+    where: { ...ofThisBet, status: { in: ['won', 'lost', 'void'] } },
+    data: { status: 'locked', resolvedAt: null },
+  });
+  return { before, points: -(won._sum.changeAmount ?? 0) };
+}
+
+/** Second half, once the picks have their new outcomes: count them like any other result. */
+export async function countAgain(tx: Tx, userId: string, taken: TakenBack): Promise<void> {
+  await countDue(tx, userId, taken.before, taken.points);
 }
 
 /** When a bet's result was known: the end of its game, or of its quarter or half. */
@@ -194,7 +230,7 @@ async function readEvents(tx: Tx, userId: string) {
 
 /** What toEvents needs to know about each streak_history row. */
 export const eventDetails = {
-  parlay: { select: { createdAt: true, insured: true } },
+  parlay: { select: { createdAt: true, insured: true, status: true } },
   selection: { select: { createdAt: true } },
 } satisfies Prisma.StreakHistoryInclude;
 
@@ -214,14 +250,15 @@ export function toEvents<T extends Prisma.StreakHistoryGetPayload<{ include: typ
 function toChange(row: {
   changeType: string;
   changeAmount: number;
-  parlay: { insured: boolean } | null;
+  parlay: { insured: boolean; status: string } | null;
 }): StreakEvent['change'] {
   switch (row.changeType) {
     case 'single_win':
     case 'parlay_win':
       return { type: 'add', points: row.changeAmount };
     case 'insurance_deducted':
-      return { type: 'pay', cost: -row.changeAmount };
+      // A voided parlay gives the cost back
+      return row.parlay?.status === 'void' ? { type: 'survive' } : { type: 'pay', cost: -row.changeAmount };
     case 'single_loss':
       return { type: 'reset' };
     case 'parlay_loss':
@@ -231,8 +268,14 @@ function toChange(row: {
   }
 }
 
-/** The streak the player's rows start from, and the highest it has been according to them. */
-async function readLedger(tx: Tx, userId: string) {
+interface Ledger {
+  /** The streak the player's rows start from */
+  opening: number;
+  /** The highest it has been according to them */
+  highest: number;
+}
+
+async function readLedger(tx: Tx, userId: string): Promise<Ledger> {
   const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
   const events = await readEvents(tx, userId);
   const opening = events.length > 0 ? events[0].row.oldStreak : user.currentStreak;
@@ -242,7 +285,7 @@ async function readLedger(tx: Tx, userId: string) {
 async function saveStreak(
   tx: Tx,
   userId: string,
-  before: { opening: number; highest: number },
+  before: Ledger,
   pointsEarned = 0
 ): Promise<void> {
   const events = await readEvents(tx, userId);
