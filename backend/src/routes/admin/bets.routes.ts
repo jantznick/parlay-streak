@@ -5,12 +5,16 @@ import { requireFeature } from '../../middleware/featureFlags';
 import { PrismaClient } from '@prisma/client';
 import { logger } from '../../utils/logger';
 import { resolveBet, getSportConfig } from '../../services/betResolution.service';
-import { settleBet } from '../../services/betSettlement.service';
+import { settleBet, voidBet } from '../../services/betSettlement.service';
 import { applySettledResults } from '../../services/streak.service';
 import { ApiSportsService } from '../../services/apiSports.service';
-import { OVERDUE_MS } from '../../services/autoSettleRules';
+import { checkBet, isAutoSettleBet, isAutoSettleGame, OVERDUE_MS } from '../../services/autoSettleRules';
+import { mapEspnStatus } from '../../services/espnStatus';
 import { generateDisplayText } from './utils/betDisplayText';
 import type { BetConfig } from '../../interfaces';
+
+/** Settled bets whose numbers ESPN corrected afterwards stay on the review list this long. */
+const CORRECTIONS_LISTED_MS = 14 * 24 * 60 * 60 * 1000;
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -131,18 +135,19 @@ router.post('/', requireAuth, requireAdmin, requireFeature('ADMIN_BET_MANAGEMENT
  * @swagger
  * /api/admin/bets/needs-review:
  *   get:
- *     summary: Unsettled bets that a person has to look at, whatever their date
+ *     summary: Bets that a person has to look at - unsettled ones whatever their date, and recently settled ones ESPN has corrected
  *     tags: [Admin]
  */
 router.get('/needs-review', requireAuth, requireAdmin, requireFeature('ADMIN_BET_MANAGEMENT'), async (req: Request, res: Response) => {
   try {
     const bets = await prisma.bet.findMany({
       where: {
-        outcome: 'pending',
         OR: [
-          { needsAdminResolution: true },
+          { outcome: 'pending', needsAdminResolution: true },
           // Kinds of bets that are not settled automatically show up here once their game is long over
-          { game: { startTime: { lte: new Date(Date.now() - OVERDUE_MS) } } }
+          { outcome: 'pending', game: { startTime: { lte: new Date(Date.now() - OVERDUE_MS) } } },
+          // Settled, and corrected by ESPN afterwards
+          { outcome: { not: 'pending' }, needsAdminResolution: true, resolvedAt: { gte: new Date(Date.now() - CORRECTIONS_LISTED_MS) } }
         ]
       },
       include: {
@@ -398,7 +403,8 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
       }
 
       // Check if game has scores/status indicating it has started
-      const gameStatusFromApi = gameData?.header?.competitions?.find((competition: any) => String(competition.id) === String(externalGameId))?.status?.type?.state;
+      const statusType = gameData?.header?.competitions?.find((competition: any) => String(competition.id) === String(externalGameId))?.status?.type;
+      const gameStatusFromApi = statusType?.state;
       logger.info('Game data fetched successfully', { 
         gameId: externalGameId,
         apiGameStatus: gameStatusFromApi,
@@ -412,6 +418,17 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
           error: { 
             message: 'Game has not started yet according to ESPN API',
             code: 'GAME_NOT_STARTED',
+            apiGameStatus: gameStatusFromApi
+          }
+        });
+      }
+      // Also for quarter and half bets: their numbers can still be corrected during the game
+      if (mapEspnStatus(statusType) !== 'completed') {
+        return res.status(400).json({
+          success: false,
+          error: {
+            message: 'The game is not finished yet according to ESPN',
+            code: 'GAME_NOT_FINISHED',
             apiGameStatus: gameStatusFromApi
           }
         });
@@ -451,6 +468,28 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
 
     // Resolve the bet
     const betConfig = bet.config as unknown as BetConfig;
+    if (isAutoSettleGame(bet.game) && isAutoSettleBet(betConfig)) {
+      const check = checkBet(betConfig, gameData);
+      if (check.kind === 'void') {
+        const voided = await voidBet(prisma, betId, check.reason, new Date());
+        if (!voided) {
+          return res.status(400).json({
+            success: false,
+            error: { message: 'Bet was already resolved', code: 'ALREADY_RESOLVED' }
+          });
+        }
+        await applySettledResults(prisma);
+        logger.info('Bet voided', { betId, reason: check.reason });
+        return res.json({
+          success: true,
+          data: {
+            bet: voided.bet,
+            resolution: { resolved: true, outcome: 'void', reason: check.reason },
+            updatedSelections: voided.updatedSelections
+          }
+        });
+      }
+    }
     let resolutionResult;
     try {
       resolutionResult = resolveBet(betConfig, gameData, sportConfig);

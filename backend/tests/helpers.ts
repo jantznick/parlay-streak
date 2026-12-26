@@ -1,9 +1,13 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import type { TimePeriod } from '@shared/types/bets';
 
 export type FixtureName = 'final' | 'final-overtime' | 'postponed' | 'scheduled';
 
-/** A real ESPN game summary, cut down to the parts settling reads. A fresh copy each time. */
+/**
+ * A real ESPN game summary, cut down to the parts settling reads. A fresh copy each time.
+ * Only final-overtime has the box score and the play-by-play.
+ */
 export function fixture(name: FixtureName): any {
   return JSON.parse(readFileSync(join(__dirname, 'fixtures', `${name}.json`), 'utf-8'));
 }
@@ -31,13 +35,34 @@ export function gameFor(data: any) {
   };
 }
 
-const teamPoints = (id: string) => ({
-  subject_type: 'TEAM' as const,
-  subject_id: id,
-  subject_name: id,
-  metric: 'points',
-  time_period: 'FULL_GAME' as const,
+export const participant = (
+  subject_type: 'TEAM' | 'PLAYER',
+  subject_id: string,
+  metric = 'points',
+  time_period: TimePeriod = 'FULL_GAME'
+) => ({ subject_type, subject_id, subject_name: subject_id, metric, time_period });
+
+const teamPoints = (id: string) => participant('TEAM', id);
+
+export const line = (who: ReturnType<typeof participant>, threshold: number) => ({
+  type: 'THRESHOLD' as const,
+  participant: who,
+  operator: 'OVER' as const,
+  threshold,
 });
+
+export const versus = (
+  participant_1: ReturnType<typeof participant>,
+  participant_2: ReturnType<typeof participant>,
+  spread?: { direction: '+' | '-'; value: number }
+) => ({ type: 'COMPARISON' as const, participant_1, participant_2, operator: 'GREATER_THAN' as const, ...(spread ? { spread } : {}) });
+
+/** A player's line in the box score. */
+export function boxScoreLine(data: any, playerId: string): any {
+  return data.boxscore.players
+    .flatMap((team: any) => team.statistics[0].athletes)
+    .find((line: any) => line.athlete.id === playerId);
+}
 
 /** Participant 1 is the home team, as the admin page's Quick Moneyline makes it. */
 export function winnerBet(data: any) {

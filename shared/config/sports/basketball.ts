@@ -9,357 +9,208 @@ import type { SportMetric, BetEndPointKey, SportConfig } from '../../types/sport
 // Re-export types for backward compatibility
 export type { SportMetric, BetEndPointKey, SportConfig } from '../../types/sports';
 
-/**
- * Helper function to extract player stat from boxscore (full game only)
- */
-function getPlayerStat(gameData: any, playerId: string, statKey: string): number | null {
-  const playerGroup = gameData?.boxscore?.players?.find((p: any) => {
-    const stats = p.statistics?.[0];
-    if (!stats || !stats.athletes) return false;
-    return stats.athletes.some((a: any) => String(a.athlete?.id) === String(playerId));
-  });
-  
-  if (!playerGroup) {
-    return null;
-  }
-  
-  const stats = playerGroup.statistics?.[0];
-  if (!stats || !stats.athletes) {
-    return null;
-  }
-  
-  const athlete = stats.athletes.find((a: any) => String(a.athlete?.id) === String(playerId));
-  if (!athlete || !athlete.stats) {
-    return null;
-  }
-  
-  const statIndex = stats.keys?.indexOf(statKey);
-  if (statIndex === -1 || athlete.stats[statIndex] === undefined) {
-    return null;
-  }
-  
-  // Handle compound stats like "fieldGoalsMade-fieldGoalsAttempted" - extract first part
-  if (statKey.includes('-')) {
-    const value = athlete.stats[statIndex];
-    if (typeof value === 'string' && value.includes('-')) {
-      return parseInt(value.split('-')[0]);
-    }
-  }
-  
-  return parseInt(athlete.stats[statIndex]);
+type SubjectType = 'TEAM' | 'PLAYER';
+
+/** Where a metric is found in ESPN's box score and how it is counted in the play-by-play. */
+interface MetricSource {
+  playerKey: string;
+  teamKey: string;
+  /** "made-attempted" values such as "9-22": which half to read */
+  part?: 0 | 1;
+  /** How much a play adds, and for whom (the index in play.participants). Null if it adds nothing. */
+  count: (play: any) => { participant: number; amount: number } | null;
 }
 
-/**
- * Helper function to filter plays by period(s)
- * @param plays Array of play objects
- * @param period TimePeriod to filter by (Q1, Q2, H1, etc.)
- * @returns Filtered array of plays for the specified period
- */
-function filterPlaysByPeriod(plays: any[], period: TimePeriod): any[] {
-  if (!plays || !Array.isArray(plays)) {
-    return [];
-  }
+const FIELD_GOALS = 'fieldGoalsMade-fieldGoalsAttempted';
+const THREE_POINTERS = 'threePointFieldGoalsMade-threePointFieldGoalsAttempted';
+const FREE_THROWS = 'freeThrowsMade-freeThrowsAttempted';
+const END_PERIOD = '412';
 
-  // Map period to period numbers
-  let periodNumbers: number[] = [];
-  
+const isFreeThrow = (play: any) => String(play.type?.text).startsWith('Free Throw');
+const isBasket = (play: any) => play.scoringPlay === true && !isFreeThrow(play);
+const oneFor = (participant: number, applies: boolean) => (applies ? { participant, amount: 1 } : null);
+
+// Checked against the box scores of 240 NBA games. In "Smith steals", "Smith blocks Jones's shot"
+// and "(Smith assists)", Smith is the second participant.
+const METRIC_SOURCES: Record<string, MetricSource> = {
+  points: {
+    playerKey: 'points',
+    teamKey: 'points',
+    count: (play) => (play.scoringPlay === true ? { participant: 0, amount: play.scoreValue } : null),
+  },
+  rebounds: {
+    playerKey: 'rebounds',
+    teamKey: 'totalRebounds',
+    count: (play) => oneFor(0, ['155', '156'].includes(String(play.type?.id))),
+  },
+  assists: {
+    playerKey: 'assists',
+    teamKey: 'assists',
+    count: (play) => oneFor(1, isBasket(play) && /assists\)/.test(play.text)),
+  },
+  steals: {
+    playerKey: 'steals',
+    teamKey: 'steals',
+    count: (play) => oneFor(1, /steals\)/.test(play.text)),
+  },
+  blocks: {
+    playerKey: 'blocks',
+    teamKey: 'blocks',
+    count: (play) => oneFor(1, / blocks /.test(play.text)),
+  },
+  turnovers: {
+    playerKey: 'turnovers',
+    teamKey: 'turnovers',
+    count: (play) => oneFor(0, /turnover|^traveling$/i.test(play.type?.text)),
+  },
+  field_goals_made: {
+    playerKey: FIELD_GOALS,
+    teamKey: FIELD_GOALS,
+    part: 0,
+    count: (play) => oneFor(0, isBasket(play)),
+  },
+  field_goals_attempted: {
+    playerKey: FIELD_GOALS,
+    teamKey: FIELD_GOALS,
+    part: 1,
+    count: (play) => oneFor(0, play.shootingPlay === true && !isFreeThrow(play)),
+  },
+  three_pointers_made: {
+    playerKey: THREE_POINTERS,
+    teamKey: THREE_POINTERS,
+    part: 0,
+    count: (play) => oneFor(0, isBasket(play) && play.scoreValue === 3),
+  },
+  free_throws_made: {
+    playerKey: FREE_THROWS,
+    teamKey: FREE_THROWS,
+    part: 0,
+    count: (play) => oneFor(0, play.scoringPlay === true && isFreeThrow(play)),
+  },
+};
+
+/** "17" or one half of "9-22". Anything else is null, never 0. */
+function readNumber(value: unknown, part?: 0 | 1): number | null {
+  const text = part === undefined ? String(value ?? '') : String(value ?? '').split('-')[part] ?? '';
+  return /^\d+$/.test(text) ? Number(text) : null;
+}
+
+/** One line per listed player: the team, the player's id and the box score values by key. */
+export function getBoxScorePlayers(gameData: any) {
+  return (gameData?.boxscore?.players || []).flatMap((group: any) => {
+    const table = group.statistics?.[0];
+    return (table?.athletes || []).map((line: any) => ({
+      id: String(line.athlete?.id),
+      teamId: String(group.team?.id),
+      didNotPlay: line.didNotPlay === true,
+      stats: Object.fromEntries((line.stats || []).map((value: any, i: number) => [table.keys?.[i], value])),
+    }));
+  }) as Array<{ id: string; teamId: string; didNotPlay: boolean; stats: Record<string, string> }>;
+}
+
+function getCompetitor(gameData: any, teamId: string): any {
+  const gameId = gameData?.header?.id;
+  const competition = gameData?.header?.competitions?.find((c: any) => gameId && String(c.id) === String(gameId));
+  return competition?.competitors?.find((c: any) => String(c.team?.id) === String(teamId));
+}
+
+function getFullGameStat(gameData: any, subjectId: string, subjectType: SubjectType, metric: string): number | null {
+  const source = METRIC_SOURCES[metric];
+  if (subjectType === 'PLAYER') {
+    const player = getBoxScorePlayers(gameData).find((p) => p.id === String(subjectId));
+    return readNumber(player?.stats[source.playerKey], source.part);
+  }
+  if (metric === 'points') return readNumber(getCompetitor(gameData, subjectId)?.score);
+  const team = gameData?.boxscore?.teams?.find((t: any) => String(t.team?.id) === String(subjectId));
+  const stat = team?.statistics?.find((s: any) => s.name === source.teamKey);
+  return readNumber(stat?.displayValue, source.part);
+}
+
+/** Whether a period number belongs to a quarter, half or overtime. The 2nd half is Q3 and Q4, without overtime. */
+function isInPeriod(periodNumber: number, period: TimePeriod): boolean {
   switch (period) {
-    case 'Q1':
-      periodNumbers = [1];
-      break;
-    case 'Q2':
-      periodNumbers = [2];
-      break;
-    case 'Q3':
-      periodNumbers = [3];
-      break;
-    case 'Q4':
-      periodNumbers = [4];
-      break;
-    case 'H1':
-      periodNumbers = [1, 2]; // First half = Q1 + Q2
-      break;
-    case 'H2':
-      periodNumbers = [3, 4]; // Second half = Q3 + Q4
-      break;
-    case 'OT':
-      // Overtime periods start at 5
-      periodNumbers = plays
-        .map(p => p.period?.number)
-        .filter((num): num is number => num !== undefined && num >= 5)
-        .filter((num, index, arr) => arr.indexOf(num) === index); // unique values
-      break;
-    case 'FULL_GAME':
-      // Return all plays
-      return plays;
-    default:
-      return [];
+    case 'Q1': return periodNumber === 1;
+    case 'Q2': return periodNumber === 2;
+    case 'Q3': return periodNumber === 3;
+    case 'Q4': return periodNumber === 4;
+    case 'H1': return periodNumber === 1 || periodNumber === 2;
+    case 'H2': return periodNumber === 3 || periodNumber === 4;
+    case 'OT': return periodNumber >= 5;
+    default: return false;
   }
+}
 
-  return plays.filter(play => {
-    const playPeriod = play.period?.number;
-    return playPeriod !== undefined && periodNumbers.includes(playPeriod);
-  });
+function getTeamPointsInPeriod(gameData: any, teamId: string, period: TimePeriod): number | null {
+  const scores: any[] = getCompetitor(gameData, teamId)?.linescores || [];
+  const wanted = scores.filter((_, i) => isInPeriod(i + 1, period)).map((s) => readNumber(s.displayValue));
+  const expected = period === 'H1' || period === 'H2' ? 2 : 1;
+  if (wanted.length < expected || wanted.includes(null)) return null;
+  return (wanted as number[]).reduce((sum, points) => sum + points, 0);
 }
 
 /**
- * Helper function to calculate period-specific player stat from play-by-play
- * @param gameData Full game data object
- * @param playerId Player ID to calculate stats for
- * @param statKey Stat to calculate ('points', 'rebounds', 'assists', 'steals', 'blocks', 'turnovers')
- * @param period TimePeriod to filter by
- * @returns Accumulated stat value for the period, or null if unable to calculate
+ * ESPN's box score has no numbers per quarter, so they are counted from the play-by-play.
+ * Null unless the same count over the whole game gives exactly the box score's number.
  */
-function getPlayerStatFromPlays(
+function getStatFromPlays(
   gameData: any,
-  playerId: string,
-  statKey: string,
+  subjectId: string,
+  subjectType: SubjectType,
+  metric: string,
   period: TimePeriod
 ): number | null {
-  console.log(`[getPlayerStatFromPlays] Calculating ${statKey} for player ${playerId} in period ${period}`);
-  
   const plays = gameData?.plays;
-  if (!plays || !Array.isArray(plays)) {
-    console.log(`[getPlayerStatFromPlays] ❌ No plays array found`);
-    return null;
+  if (!Array.isArray(plays)) return null;
+
+  const counted = new Set(
+    getBoxScorePlayers(gameData)
+      .filter((p) => (subjectType === 'PLAYER' ? p.id : p.teamId) === String(subjectId))
+      .map((p) => p.id)
+  );
+  let inPeriod = 0;
+  let inGame = 0;
+  for (const play of plays) {
+    const found = METRIC_SOURCES[metric].count(play);
+    if (!found || !counted.has(String(play.participants?.[found.participant]?.athlete?.id))) continue;
+    inGame += found.amount;
+    if (isInPeriod(play.period?.number, period)) inPeriod += found.amount;
   }
+  return inGame === getFullGameStat(gameData, subjectId, subjectType, metric) ? inPeriod : null;
+}
 
-  // Filter plays by period
-  const periodPlays = filterPlaysByPeriod(plays, period);
-  console.log(`[getPlayerStatFromPlays] Found ${periodPlays.length} plays for period ${period}`);
-
-  let total = 0;
-
-  for (const play of periodPlays) {
-    const participants = play.participants || [];
-    if (participants.length === 0) continue;
-
-    const playerIdStr = String(playerId);
-
-    switch (statKey) {
-      case 'points':
-        // Points: Check if this is a scoring play and the first participant is our player
-        if (play.scoringPlay && play.scoreValue > 0) {
-          const scorer = participants[0]?.athlete?.id;
-          if (String(scorer) === playerIdStr) {
-            total += play.scoreValue || 0;
-            console.log(`[getPlayerStatFromPlays] +${play.scoreValue} points for player ${playerId}`);
-          }
-        }
-        break;
-
-      case 'rebounds':
-        // Rebounds: Type 155 = Defensive Rebound, Type 156 = Offensive Rebound
-        const reboundTypeId = play.type?.id;
-        if (reboundTypeId === '155' || reboundTypeId === '156') {
-          const rebounder = participants[0]?.athlete?.id;
-          if (String(rebounder) === playerIdStr) {
-            total += 1;
-            console.log(`[getPlayerStatFromPlays] +1 rebound for player ${playerId} (${play.type?.text})`);
-          }
-        }
-        break;
-
-      case 'assists':
-        // Assists: Second participant in scoring plays (when text mentions "assists")
-        if (play.scoringPlay && play.text && play.text.toLowerCase().includes('assists')) {
-          if (participants.length >= 2) {
-            const assister = participants[1]?.athlete?.id;
-            if (String(assister) === playerIdStr) {
-              total += 1;
-              console.log(`[getPlayerStatFromPlays] +1 assist for player ${playerId}`);
-            }
-          }
-        }
-        break;
-
-      case 'steals':
-        // Steals: Look for "steal" in text or specific type ID
-        if (play.text && play.text.toLowerCase().includes('steal')) {
-          // The player who steals is typically the first participant
-          const stealer = participants[0]?.athlete?.id;
-          if (String(stealer) === playerIdStr) {
-            total += 1;
-            console.log(`[getPlayerStatFromPlays] +1 steal for player ${playerId}`);
-          }
-        }
-        break;
-
-      case 'blocks':
-        // Blocks: Look for "blocks" in text
-        if (play.text && play.text.toLowerCase().includes('blocks')) {
-          // The blocker is typically the first participant
-          const blocker = participants[0]?.athlete?.id;
-          if (String(blocker) === playerIdStr) {
-            total += 1;
-            console.log(`[getPlayerStatFromPlays] +1 block for player ${playerId}`);
-          }
-        }
-        break;
-
-      case 'turnovers':
-        // Turnovers: Look for "turnover" in text
-        if (play.text && play.text.toLowerCase().includes('turnover')) {
-          // The player who turned it over is typically the first participant
-          const turnoverPlayer = participants[0]?.athlete?.id;
-          if (String(turnoverPlayer) === playerIdStr) {
-            total += 1;
-            console.log(`[getPlayerStatFromPlays] +1 turnover for player ${playerId}`);
-          }
-        }
-        break;
-
-      case 'field_goals_made':
-        // Field goals made: Any scoring play (2 or 3 points) by this player
-        if (play.scoringPlay && (play.scoreValue === 2 || play.scoreValue === 3)) {
-          const scorer = participants[0]?.athlete?.id;
-          if (String(scorer) === playerIdStr) {
-            total += 1;
-            console.log(`[getPlayerStatFromPlays] +1 field goal made for player ${playerId}`);
-          }
-        }
-        break;
-
-      case 'field_goals_attempted':
-        // Field goals attempted: Any shooting play (pointsAttempted > 0) by this player
-        if (play.shootingPlay && play.pointsAttempted > 0) {
-          const shooter = participants[0]?.athlete?.id;
-          if (String(shooter) === playerIdStr) {
-            total += 1;
-            console.log(`[getPlayerStatFromPlays] +1 field goal attempted for player ${playerId}`);
-          }
-        }
-        break;
-
-      case 'three_pointers_made':
-        // Three pointers made: Scoring plays with 3 points
-        if (play.scoringPlay && play.scoreValue === 3) {
-          const scorer = participants[0]?.athlete?.id;
-          if (String(scorer) === playerIdStr) {
-            total += 1;
-            console.log(`[getPlayerStatFromPlays] +1 three pointer made for player ${playerId}`);
-          }
-        }
-        break;
-
-      case 'free_throws_made':
-        // Free throws made: Scoring plays with 1 point (free throws)
-        if (play.scoringPlay && play.scoreValue === 1) {
-          const scorer = participants[0]?.athlete?.id;
-          if (String(scorer) === playerIdStr) {
-            total += 1;
-            console.log(`[getPlayerStatFromPlays] +1 free throw made for player ${playerId}`);
-          }
-        }
-        break;
-    }
-  }
-
-  console.log(`[getPlayerStatFromPlays] ✅ Total ${statKey} for player ${playerId} in period ${period}: ${total}`);
-  return total;
+function getStat(metric: string) {
+  return (gameData: any, subjectId: string, subjectType: SubjectType, period: TimePeriod = 'FULL_GAME'): number | null => {
+    if (period === 'FULL_GAME') return getFullGameStat(gameData, subjectId, subjectType, metric);
+    if (subjectType === 'TEAM' && metric === 'points') return getTeamPointsInPeriod(gameData, subjectId, period);
+    return getStatFromPlays(gameData, subjectId, subjectType, metric, period);
+  };
 }
 
 /**
- * Get the resolution UTC time for a specific time period in basketball
- * For period-specific bets, finds the "End Period" event in play-by-play
- * For FULL_GAME, uses the game's lastPlayWallClock
+ * Whether each team's box score number is the sum of its players' numbers. When it is not,
+ * the box score is still being changed.
  */
+export function boxScoreAddsUp(gameData: any, metric: string): boolean {
+  const source = METRIC_SOURCES[metric];
+  const teams = gameData?.boxscore?.teams || [];
+  if (!source || teams.length !== 2) return false;
+  const players = getBoxScorePlayers(gameData).filter((p) => Object.keys(p.stats).length > 0);
+  return teams.every((team: any) => {
+    const teamId = String(team.team?.id);
+    const own = players.filter((p) => p.teamId === teamId).map((p) => readNumber(p.stats[source.playerKey], source.part));
+    const total = own.reduce((sum: number, value) => sum + (value ?? NaN), 0);
+    return own.length > 0 && total === getFullGameStat(gameData, teamId, 'TEAM', metric);
+  });
+}
+
+/** When a period ended: its "End Period" play, or the last play for the full game and overtime. */
 function getBasketballResolutionUTCTime(gameData: any, timePeriod: TimePeriod): Date | undefined {
-  console.log(`[getBasketballResolutionUTCTime] Getting resolution time for period: ${timePeriod}`);
-  
-  // For full game, use the game's last play wallclock
-  if (timePeriod === 'FULL_GAME') {
-    if (gameData?.meta?.lastPlayWallClock) {
-      const result = new Date(gameData.meta.lastPlayWallClock);
-      console.log(`[getBasketballResolutionUTCTime] Full game resolution time: ${result.toISOString()}`);
-      return result;
-    }
-    console.log(`[getBasketballResolutionUTCTime] ⚠️  No lastPlayWallClock found for FULL_GAME`);
-    return undefined;
-  }
-  
-  // For period-specific bets, find the "End Period" event in play-by-play
-  const plays = gameData?.plays;
-  if (!plays || !Array.isArray(plays)) {
-    console.log(`[getBasketballResolutionUTCTime] ❌ No plays array found`);
-    return undefined;
-  }
-  
-  // Map period to period number(s)
-  let periodNumbers: number[] = [];
-  switch (timePeriod) {
-    case 'Q1':
-      periodNumbers = [1];
-      break;
-    case 'Q2':
-      periodNumbers = [2];
-      break;
-    case 'Q3':
-      periodNumbers = [3];
-      break;
-    case 'Q4':
-      periodNumbers = [4];
-      break;
-    case 'H1':
-      // H1 ends when Q2 ends
-      periodNumbers = [2];
-      break;
-    case 'H2':
-      // H2 ends when the game ends (use last period that ended)
-      // Find the highest period number that has an "End Period" event
-      const endPeriodPlays = plays.filter((p: any) => p.type?.id === '412');
-      if (endPeriodPlays.length > 0) {
-        const maxPeriod = Math.max(...endPeriodPlays.map((p: any) => p.period?.number || 0));
-        periodNumbers = [maxPeriod];
-        console.log(`[getBasketballResolutionUTCTime] H2 ends with period ${maxPeriod}`);
-      } else {
-        // Fallback to game end
-        if (gameData?.meta?.lastPlayWallClock) {
-          return new Date(gameData.meta.lastPlayWallClock);
-        }
-        return undefined;
-      }
-      break;
-    case 'OT':
-      // OT ends when the game ends (use last period that ended)
-      const otEndPlays = plays.filter((p: any) => p.type?.id === '412');
-      if (otEndPlays.length > 0) {
-        const maxPeriod = Math.max(...otEndPlays.map((p: any) => p.period?.number || 0));
-        periodNumbers = [maxPeriod];
-        console.log(`[getBasketballResolutionUTCTime] OT ends with period ${maxPeriod}`);
-      } else {
-        // Fallback to game end
-        if (gameData?.meta?.lastPlayWallClock) {
-          return new Date(gameData.meta.lastPlayWallClock);
-        }
-        return undefined;
-      }
-      break;
-    default:
-      console.log(`[getBasketballResolutionUTCTime] ❌ Unknown period: ${timePeriod}`);
-      return undefined;
-  }
-  
-  // Find the "End Period" event (type.id === "412") for the specified period
-  for (const periodNum of periodNumbers) {
-    const endPeriodPlay = plays.find((p: any) => 
-      p.type?.id === '412' && p.period?.number === periodNum
-    );
-    
-    if (endPeriodPlay?.wallclock) {
-      const result = new Date(endPeriodPlay.wallclock);
-      console.log(`[getBasketballResolutionUTCTime] Found end period event for period ${periodNum}: ${result.toISOString()}`);
-      return result;
-    }
-  }
-  
-  console.log(`[getBasketballResolutionUTCTime] ⚠️  No "End Period" event found for period ${timePeriod}, falling back to game end`);
-  // Fallback to game end if period end not found
-  if (gameData?.meta?.lastPlayWallClock) {
-    return new Date(gameData.meta.lastPlayWallClock);
-  }
-  
-  return undefined;
+  const lastPeriod = ({ Q1: 1, Q2: 2, Q3: 3, Q4: 4, H1: 2, H2: 4 } as Partial<Record<TimePeriod, number>>)[timePeriod];
+  const end = lastPeriod && Array.isArray(gameData?.plays)
+    ? gameData.plays.find((p: any) => String(p.type?.id) === END_PERIOD && p.period?.number === lastPeriod)
+    : undefined;
+  const time = end?.wallclock || gameData?.meta?.lastPlayWallClock;
+  return time ? new Date(time) : undefined;
 }
 
 export const BASKETBALL_CONFIG: SportConfig = {
@@ -459,429 +310,25 @@ export const BASKETBALL_CONFIG: SportConfig = {
         path: 'status.type.completed',
         expectedValue: true,
         filter: {
-          arrayPath: 'competitions', // API structure - checkBetEndPoint will try header.competitions as fallback
+          arrayPath: 'header.competitions',
           filterKey: 'id',
-          filterValuePath: 'id' // API structure - checkBetEndPoint will try header.id as fallback
+          filterValuePath: 'header.id'
         }
       }
     },
   ],
   
   metrics: [
-    {
-      value: 'points',
-      label: 'Points',
-      team: true,
-      player: true,
-      resolvable: true,
-      endGameStatFetchKey: (gameData: any, subjectId: string, subjectType: 'TEAM' | 'PLAYER', period?: TimePeriod) => {
-        console.log(`[points stat] Extracting points for subjectId=${subjectId}, subjectType=${subjectType}, period=${period || 'FULL_GAME'}`);
-        
-        if (subjectType === 'TEAM') {
-          // For team points, use the score from competitors
-          // Filter competition by matching id to game id (check both top-level and header.id)
-          const gameId = gameData?.header?.id;
-          if (!gameId) {
-            console.log(`[points stat] ❌ No game id found in gameData`);
-            return null;
-          }
-          // Try header.competitions first (sample file structure), then top-level competitions (API structure)
-          const competitions = gameData?.header?.competitions || gameData?.competitions;
-          if (!competitions || !Array.isArray(competitions)) {
-            console.log(`[points stat] ❌ No competitions array found in gameData`);
-            return null;
-          }
-          const competition = competitions.find((c: any) => String(c.id) === String(gameId));
-          if (!competition) {
-            console.log(`[points stat] ❌ No competition found matching game.id=${gameId}`);
-            return null;
-          }
-          
-          console.log(`[points stat] Found competition, looking for team with id=${subjectId}`);
-          console.log(`[points stat] Available competitors:`, competition.competitors?.map((c: any) => ({ id: c.team?.id, name: c.team?.displayName })));
-          
-          const competitor = competition.competitors?.find((c: any) => String(c.team?.id) === String(subjectId));
-          if (!competitor) {
-            console.log(`[points stat] ❌ Team ${subjectId} not found in competitors`);
-            return null;
-          }
-          
-          console.log(`[points stat] Found competitor:`, { id: competitor.team?.id, name: competitor.team?.displayName, score: competitor.score });
-          
-          // For full game, return total score
-          if (!period || period === 'FULL_GAME') {
-            const result = competitor.score ? parseInt(competitor.score) : null;
-            console.log(`[points stat] ✅ Full game points: ${result}`);
-            return result;
-          }
-          
-          // For quarters, use linescores
-          const quarterIndex = period === 'Q1' ? 0 : period === 'Q2' ? 1 : period === 'Q3' ? 2 : period === 'Q4' ? 3 : -1;
-          if (quarterIndex >= 0 && competitor.linescores?.[quarterIndex]) {
-            const result = parseInt(competitor.linescores[quarterIndex].displayValue);
-            console.log(`[points stat] ✅ ${period} points: ${result}`);
-            return result;
-          }
-          
-          // For halves, sum quarters
-          if (period === 'H1') {
-            const q1 = competitor.linescores?.[0]?.displayValue ? parseInt(competitor.linescores[0].displayValue) : 0;
-            const q2 = competitor.linescores?.[1]?.displayValue ? parseInt(competitor.linescores[1].displayValue) : 0;
-            const result = q1 + q2;
-            console.log(`[points stat] ✅ H1 points: ${result} (Q1: ${q1}, Q2: ${q2})`);
-            return result;
-          }
-          
-          if (period === 'H2') {
-            const q3 = competitor.linescores?.[2]?.displayValue ? parseInt(competitor.linescores[2].displayValue) : 0;
-            const q4 = competitor.linescores?.[3]?.displayValue ? parseInt(competitor.linescores[3].displayValue) : 0;
-            const result = q3 + q4;
-            console.log(`[points stat] ✅ H2 points: ${result} (Q3: ${q3}, Q4: ${q4})`);
-            return result;
-          }
-          
-          console.log(`[points stat] ❌ Unsupported period: ${period}`);
-          return null;
-        } else if (subjectType === 'PLAYER') {
-          // For player points, use play-by-play for period-specific stats, boxscore for full game
-          if (period && period !== 'FULL_GAME') {
-            console.log(`[points stat] Using play-by-play for period-specific player points`);
-            return getPlayerStatFromPlays(gameData, subjectId, 'points', period);
-          }
-          
-          // For full game, use boxscore
-          console.log(`[points stat] Looking for player with id=${subjectId} in boxscore.players`);
-          const result = getPlayerStat(gameData, subjectId, 'points');
-          console.log(`[points stat] ${result !== null ? '✅' : '❌'} Player points: ${result}`);
-          return result;
-        }
-        
-        console.log(`[points stat] ❌ Unsupported subject type: ${subjectType}`);
-        return null;
-      }
-    },
-    {
-      value: 'rebounds',
-      label: 'Rebounds',
-      team: true,
-      player: true,
-      resolvable: true,
-      endGameStatFetchKey: (gameData: any, subjectId: string, subjectType: 'TEAM' | 'PLAYER', period?: TimePeriod) => {
-        console.log(`[rebounds stat] Extracting rebounds for subjectId=${subjectId}, subjectType=${subjectType}, period=${period || 'FULL_GAME'}`);
-        
-        if (subjectType === 'TEAM') {
-          const team = gameData?.boxscore?.teams?.find((t: any) => String(t.team?.id) === String(subjectId));
-          if (!team) {
-            console.log(`[rebounds stat] ❌ Team ${subjectId} not found in boxscore.teams`);
-            return null;
-          }
-          const stat = team.statistics?.find((s: any) => s.name === 'totalRebounds');
-          if (!stat) {
-            console.log(`[rebounds stat] ❌ totalRebounds stat not found for team ${subjectId}`);
-            return null;
-          }
-          const result = stat?.displayValue ? parseInt(stat.displayValue) : null;
-          console.log(`[rebounds stat] ✅ Team rebounds: ${result}`);
-          return result;
-        } else {
-          if (period && period !== 'FULL_GAME') {
-            return getPlayerStatFromPlays(gameData, subjectId, 'rebounds', period);
-          }
-          const result = getPlayerStat(gameData, subjectId, 'rebounds');
-          console.log(`[rebounds stat] ${result !== null ? '✅' : '❌'} Player rebounds: ${result}`);
-          return result;
-        }
-      }
-    },
-    {
-      value: 'assists',
-      label: 'Assists',
-      team: true,
-      player: true,
-      resolvable: true,
-      endGameStatFetchKey: (gameData: any, subjectId: string, subjectType: 'TEAM' | 'PLAYER', period?: TimePeriod) => {
-        console.log(`[assists stat] Extracting assists for subjectId=${subjectId}, subjectType=${subjectType}, period=${period || 'FULL_GAME'}`);
-        
-        if (subjectType === 'TEAM') {
-          const team = gameData?.boxscore?.teams?.find((t: any) => String(t.team?.id) === String(subjectId));
-          if (!team) {
-            console.log(`[assists stat] ❌ Team ${subjectId} not found in boxscore.teams`);
-            return null;
-          }
-          const stat = team.statistics?.find((s: any) => s.name === 'assists');
-          if (!stat) {
-            console.log(`[assists stat] ❌ assists stat not found for team ${subjectId}`);
-            return null;
-          }
-          const result = stat?.displayValue ? parseInt(stat.displayValue) : null;
-          console.log(`[assists stat] ✅ Team assists: ${result}`);
-          return result;
-        } else {
-          if (period && period !== 'FULL_GAME') {
-            return getPlayerStatFromPlays(gameData, subjectId, 'assists', period);
-          }
-          const result = getPlayerStat(gameData, subjectId, 'assists');
-          console.log(`[assists stat] ${result !== null ? '✅' : '❌'} Player assists: ${result}`);
-          return result;
-        }
-      }
-    },
-    {
-      value: 'steals',
-      label: 'Steals',
-      team: true,
-      player: true,
-      resolvable: true,
-      endGameStatFetchKey: (gameData: any, subjectId: string, subjectType: 'TEAM' | 'PLAYER', period?: TimePeriod) => {
-        console.log(`[steals stat] Extracting steals for subjectId=${subjectId}, subjectType=${subjectType}, period=${period || 'FULL_GAME'}`);
-        
-        if (subjectType === 'TEAM') {
-          const team = gameData?.boxscore?.teams?.find((t: any) => String(t.team?.id) === String(subjectId));
-          if (!team) {
-            console.log(`[steals stat] ❌ Team ${subjectId} not found in boxscore.teams`);
-            return null;
-          }
-          const stat = team.statistics?.find((s: any) => s.name === 'steals');
-          if (!stat) {
-            console.log(`[steals stat] ❌ steals stat not found for team ${subjectId}`);
-            return null;
-          }
-          const result = stat?.displayValue ? parseInt(stat.displayValue) : null;
-          console.log(`[steals stat] ✅ Team steals: ${result}`);
-          return result;
-        } else {
-          if (period && period !== 'FULL_GAME') {
-            return getPlayerStatFromPlays(gameData, subjectId, 'steals', period);
-          }
-          const result = getPlayerStat(gameData, subjectId, 'steals');
-          console.log(`[steals stat] ${result !== null ? '✅' : '❌'} Player steals: ${result}`);
-          return result;
-        }
-      }
-    },
-    {
-      value: 'blocks',
-      label: 'Blocks',
-      team: true,
-      player: true,
-      resolvable: true,
-      endGameStatFetchKey: (gameData: any, subjectId: string, subjectType: 'TEAM' | 'PLAYER', period?: TimePeriod) => {
-        console.log(`[blocks stat] Extracting blocks for subjectId=${subjectId}, subjectType=${subjectType}, period=${period || 'FULL_GAME'}`);
-        
-        if (subjectType === 'TEAM') {
-          const team = gameData?.boxscore?.teams?.find((t: any) => String(t.team?.id) === String(subjectId));
-          if (!team) {
-            console.log(`[blocks stat] ❌ Team ${subjectId} not found in boxscore.teams`);
-            return null;
-          }
-          const stat = team.statistics?.find((s: any) => s.name === 'blocks');
-          if (!stat) {
-            console.log(`[blocks stat] ❌ blocks stat not found for team ${subjectId}`);
-            return null;
-          }
-          const result = stat?.displayValue ? parseInt(stat.displayValue) : null;
-          console.log(`[blocks stat] ✅ Team blocks: ${result}`);
-          return result;
-        } else {
-          if (period && period !== 'FULL_GAME') {
-            return getPlayerStatFromPlays(gameData, subjectId, 'blocks', period);
-          }
-          const result = getPlayerStat(gameData, subjectId, 'blocks');
-          console.log(`[blocks stat] ${result !== null ? '✅' : '❌'} Player blocks: ${result}`);
-          return result;
-        }
-      }
-    },
-    {
-      value: 'turnovers',
-      label: 'Turnovers',
-      team: true,
-      player: true,
-      resolvable: true,
-      endGameStatFetchKey: (gameData: any, subjectId: string, subjectType: 'TEAM' | 'PLAYER', period?: TimePeriod) => {
-        console.log(`[turnovers stat] Extracting turnovers for subjectId=${subjectId}, subjectType=${subjectType}, period=${period || 'FULL_GAME'}`);
-        
-        if (subjectType === 'TEAM') {
-          const team = gameData?.boxscore?.teams?.find((t: any) => String(t.team?.id) === String(subjectId));
-          if (!team) {
-            console.log(`[turnovers stat] ❌ Team ${subjectId} not found in boxscore.teams`);
-            return null;
-          }
-          const stat = team.statistics?.find((s: any) => s.name === 'turnovers');
-          if (!stat) {
-            console.log(`[turnovers stat] ❌ turnovers stat not found for team ${subjectId}`);
-            return null;
-          }
-          const result = stat?.displayValue ? parseInt(stat.displayValue) : null;
-          console.log(`[turnovers stat] ✅ Team turnovers: ${result}`);
-          return result;
-        } else {
-          if (period && period !== 'FULL_GAME') {
-            return getPlayerStatFromPlays(gameData, subjectId, 'turnovers', period);
-          }
-          const result = getPlayerStat(gameData, subjectId, 'turnovers');
-          console.log(`[turnovers stat] ${result !== null ? '✅' : '❌'} Player turnovers: ${result}`);
-          return result;
-        }
-      }
-    },
-    {
-      value: 'field_goals_made',
-      label: 'Field Goals Made',
-      team: true,
-      player: true,
-      resolvable: true,
-      endGameStatFetchKey: (gameData: any, subjectId: string, subjectType: 'TEAM' | 'PLAYER', period?: TimePeriod) => {
-        console.log(`[field_goals_made stat] Extracting field goals made for subjectId=${subjectId}, subjectType=${subjectType}, period=${period || 'FULL_GAME'}`);
-        
-        if (subjectType === 'TEAM') {
-          const team = gameData?.boxscore?.teams?.find((t: any) => String(t.team?.id) === String(subjectId));
-          if (!team) {
-            console.log(`[field_goals_made stat] ❌ Team ${subjectId} not found in boxscore.teams`);
-            return null;
-          }
-          const stat = team.statistics?.find((s: any) => s.name === 'fieldGoalsMade-fieldGoalsAttempted');
-          if (!stat?.displayValue) {
-            console.log(`[field_goals_made stat] ❌ fieldGoalsMade-fieldGoalsAttempted stat not found or has no displayValue`);
-            return null;
-          }
-          // Format is "49-88", extract first number
-          const made = stat.displayValue.split('-')[0];
-          const result = parseInt(made);
-          console.log(`[field_goals_made stat] ✅ Team field goals made: ${result} (from "${stat.displayValue}")`);
-          return result;
-        } else {
-          if (period && period !== 'FULL_GAME') {
-            return getPlayerStatFromPlays(gameData, subjectId, 'field_goals_made', period);
-          }
-          const result = getPlayerStat(gameData, subjectId, 'fieldGoalsMade-fieldGoalsAttempted');
-          console.log(`[field_goals_made stat] ${result !== null ? '✅' : '❌'} Player field goals made: ${result}`);
-          return result;
-        }
-      }
-    },
-    {
-      value: 'field_goals_attempted',
-      label: 'Field Goals Attempted',
-      team: true,
-      player: true,
-      resolvable: true,
-      endGameStatFetchKey: (gameData: any, subjectId: string, subjectType: 'TEAM' | 'PLAYER', period?: TimePeriod) => {
-        console.log(`[field_goals_attempted stat] Extracting field goals attempted for subjectId=${subjectId}, subjectType=${subjectType}, period=${period || 'FULL_GAME'}`);
-        
-        if (subjectType === 'TEAM') {
-          const team = gameData?.boxscore?.teams?.find((t: any) => String(t.team?.id) === String(subjectId));
-          if (!team) {
-            console.log(`[field_goals_attempted stat] ❌ Team ${subjectId} not found in boxscore.teams`);
-            return null;
-          }
-          const stat = team.statistics?.find((s: any) => s.name === 'fieldGoalsMade-fieldGoalsAttempted');
-          if (!stat?.displayValue) {
-            console.log(`[field_goals_attempted stat] ❌ fieldGoalsMade-fieldGoalsAttempted stat not found or has no displayValue`);
-            return null;
-          }
-          // Format is "49-88", extract second number
-          const attempted = stat.displayValue.split('-')[1];
-          const result = parseInt(attempted);
-          console.log(`[field_goals_attempted stat] ✅ Team field goals attempted: ${result} (from "${stat.displayValue}")`);
-          return result;
-        } else {
-          if (period && period !== 'FULL_GAME') {
-            return getPlayerStatFromPlays(gameData, subjectId, 'field_goals_attempted', period);
-          }
-          // For players, need to extract second part of compound stat
-          const playerGroup = gameData?.boxscore?.players?.find((p: any) => {
-            const stats = p.statistics?.[0];
-            if (!stats || !stats.athletes) return false;
-            return stats.athletes.some((a: any) => String(a.athlete?.id) === String(subjectId));
-          });
-          if (!playerGroup) return null;
-          const stats = playerGroup.statistics?.[0];
-          if (!stats || !stats.athletes) return null;
-          const athlete = stats.athletes.find((a: any) => String(a.athlete?.id) === String(subjectId));
-          if (!athlete || !athlete.stats) return null;
-          const statIndex = stats.keys?.indexOf('fieldGoalsMade-fieldGoalsAttempted');
-          if (statIndex === -1 || !athlete.stats[statIndex]) return null;
-          const value = athlete.stats[statIndex];
-          if (typeof value === 'string' && value.includes('-')) {
-            const result = parseInt(value.split('-')[1]);
-            console.log(`[field_goals_attempted stat] ✅ Player field goals attempted: ${result}`);
-            return result;
-          }
-          return null;
-        }
-      }
-    },
-    {
-      value: 'three_pointers_made',
-      label: '3-Pointers Made',
-      team: true,
-      player: true,
-      resolvable: true,
-      endGameStatFetchKey: (gameData: any, subjectId: string, subjectType: 'TEAM' | 'PLAYER', period?: TimePeriod) => {
-        console.log(`[three_pointers_made stat] Extracting three pointers made for subjectId=${subjectId}, subjectType=${subjectType}, period=${period || 'FULL_GAME'}`);
-        
-        if (subjectType === 'TEAM') {
-          const team = gameData?.boxscore?.teams?.find((t: any) => String(t.team?.id) === String(subjectId));
-          if (!team) {
-            console.log(`[three_pointers_made stat] ❌ Team ${subjectId} not found in boxscore.teams`);
-            return null;
-          }
-          const stat = team.statistics?.find((s: any) => s.name === 'threePointFieldGoalsMade-threePointFieldGoalsAttempted');
-          if (!stat?.displayValue) {
-            console.log(`[three_pointers_made stat] ❌ threePointFieldGoalsMade-threePointFieldGoalsAttempted stat not found or has no displayValue`);
-            return null;
-          }
-          // Format is "12-31", extract first number
-          const made = stat.displayValue.split('-')[0];
-          const result = parseInt(made);
-          console.log(`[three_pointers_made stat] ✅ Team three pointers made: ${result} (from "${stat.displayValue}")`);
-          return result;
-        } else {
-          if (period && period !== 'FULL_GAME') {
-            return getPlayerStatFromPlays(gameData, subjectId, 'three_pointers_made', period);
-          }
-          const result = getPlayerStat(gameData, subjectId, 'threePointFieldGoalsMade-threePointFieldGoalsAttempted');
-          console.log(`[three_pointers_made stat] ${result !== null ? '✅' : '❌'} Player three pointers made: ${result}`);
-          return result;
-        }
-      }
-    },
-    {
-      value: 'free_throws_made',
-      label: 'Free Throws Made',
-      team: true,
-      player: true,
-      resolvable: true,
-      endGameStatFetchKey: (gameData: any, subjectId: string, subjectType: 'TEAM' | 'PLAYER', period?: TimePeriod) => {
-        console.log(`[free_throws_made stat] Extracting free throws made for subjectId=${subjectId}, subjectType=${subjectType}, period=${period || 'FULL_GAME'}`);
-        
-        if (subjectType === 'TEAM') {
-          const team = gameData?.boxscore?.teams?.find((t: any) => String(t.team?.id) === String(subjectId));
-          if (!team) {
-            console.log(`[free_throws_made stat] ❌ Team ${subjectId} not found in boxscore.teams`);
-            return null;
-          }
-          const stat = team.statistics?.find((s: any) => s.name === 'freeThrowsMade-freeThrowsAttempted');
-          if (!stat?.displayValue) {
-            console.log(`[free_throws_made stat] ❌ freeThrowsMade-freeThrowsAttempted stat not found or has no displayValue`);
-            return null;
-          }
-          // Format is "16-17", extract first number
-          const made = stat.displayValue.split('-')[0];
-          const result = parseInt(made);
-          console.log(`[free_throws_made stat] ✅ Team free throws made: ${result} (from "${stat.displayValue}")`);
-          return result;
-        } else {
-          if (period && period !== 'FULL_GAME') {
-            return getPlayerStatFromPlays(gameData, subjectId, 'free_throws_made', period);
-          }
-          const result = getPlayerStat(gameData, subjectId, 'freeThrowsMade-freeThrowsAttempted');
-          console.log(`[free_throws_made stat] ${result !== null ? '✅' : '❌'} Player free throws made: ${result}`);
-          return result;
-        }
-      }
-    },
+    { value: 'points', label: 'Points', team: true, player: true, resolvable: true, endGameStatFetchKey: getStat('points') },
+    { value: 'rebounds', label: 'Rebounds', team: true, player: true, resolvable: true, endGameStatFetchKey: getStat('rebounds') },
+    { value: 'assists', label: 'Assists', team: true, player: true, resolvable: true, endGameStatFetchKey: getStat('assists') },
+    { value: 'steals', label: 'Steals', team: true, player: true, resolvable: true, endGameStatFetchKey: getStat('steals') },
+    { value: 'blocks', label: 'Blocks', team: true, player: true, resolvable: true, endGameStatFetchKey: getStat('blocks') },
+    { value: 'turnovers', label: 'Turnovers', team: true, player: true, resolvable: true, endGameStatFetchKey: getStat('turnovers') },
+    { value: 'field_goals_made', label: 'Field Goals Made', team: true, player: true, resolvable: true, endGameStatFetchKey: getStat('field_goals_made') },
+    { value: 'field_goals_attempted', label: 'Field Goals Attempted', team: true, player: true, resolvable: true, endGameStatFetchKey: getStat('field_goals_attempted') },
+    { value: 'three_pointers_made', label: '3-Pointers Made', team: true, player: true, resolvable: true, endGameStatFetchKey: getStat('three_pointers_made') },
+    { value: 'free_throws_made', label: 'Free Throws Made', team: true, player: true, resolvable: true, endGameStatFetchKey: getStat('free_throws_made') },
   ]
 };
 

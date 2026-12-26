@@ -14,7 +14,7 @@ export interface Bet {
   adminResolutionNotes?: string | null;
 }
 
-/** An unsettled bet a person has to look at */
+/** A bet a person has to look at */
 export interface ReviewBet extends Bet {
   game: {
     homeTeam: string;

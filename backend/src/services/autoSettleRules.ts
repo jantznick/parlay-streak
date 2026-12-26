@@ -2,9 +2,12 @@
  * Rules for settling bets without a person: which bets qualify, and whether a
  * game's result is certain enough to use. Pure functions, no database or network.
  *
- * Covers NBA games and two bets: which team wins, and one team's points over/under,
- * both for the full game. Everything else stays with the admin.
+ * Covers NBA games and every comparison and over/under bet the admin page can make: teams and
+ * players, with or without a spread, for the full game, a quarter, a half or overtime.
+ * Event bets and other leagues stay with the admin.
  */
+import { boxScoreAddsUp, getBoxScorePlayers } from '@shared/config/sports/basketball';
+import type { Participant } from '@shared/types/bets';
 import type { BetConfig } from '../interfaces';
 import { mapEspnStatus, type GameStatus } from './espnStatus';
 
@@ -16,6 +19,8 @@ const HOUR = 60 * MINUTE;
 
 /** Wait this long after the last play, so a last-second review can still change the score. */
 export const SETTLE_DELAY_MS = 10 * MINUTE;
+/** Player and other box score numbers are still corrected after the game, so they wait longer. */
+export const BOX_SCORE_DELAY_MS = 30 * MINUTE;
 /** Used instead when ESPN does not say when the last play was. */
 export const SETTLE_DELAY_FROM_START_MS = 4 * HOUR;
 /** A game with no final result this long after its start needs a person to look. */
@@ -47,52 +52,77 @@ export function isAutoSettleGame(game: Pick<SettleGame, 'sport' | 'metadata'>): 
   );
 }
 
-function isTeamFullGamePoints(participant: any): boolean {
-  return (
-    participant?.subject_type === 'TEAM' &&
-    participant?.metric === 'points' &&
-    participant?.time_period === 'FULL_GAME'
-  );
+/** The kinds of bets that are settled automatically. Whether this one can be is up to checkBet. */
+export function isAutoSettleBet(config: BetConfig | null | undefined): boolean {
+  return config?.type === 'COMPARISON' || config?.type === 'THRESHOLD';
 }
 
-/** A plain winner bet (no spread) or one team's points over/under. */
-export function isSimpleBet(config: BetConfig | null | undefined): boolean {
-  if (config?.type === 'COMPARISON') {
-    return (
-      !config.spread &&
-      isTeamFullGamePoints(config.participant_1) &&
-      isTeamFullGamePoints(config.participant_2)
-    );
-  }
-  if (config?.type === 'THRESHOLD') {
-    return isTeamFullGamePoints(config.participant);
-  }
-  return false;
+function participantsOf(config: BetConfig): Participant[] {
+  return config.type === 'COMPARISON' ? [config.participant_1, config.participant_2] : [config.participant];
 }
 
-/** Returns what is wrong with a simple bet, or null if it can be settled from this game. */
-export function findBetProblem(config: BetConfig, gameData: any): string | null {
-  const competitors = findCompetition(gameData)?.competitors || [];
-  const teamIds = competitors.map((c: any) => String(c.team?.id));
+/** Team points come from the scoreboard, everything else from the box score and the play-by-play. */
+export function needsBoxScore(config: BetConfig): boolean {
+  return participantsOf(config).some((p) => p?.subject_type !== 'TEAM' || p?.metric !== 'points');
+}
 
+export type BetCheck = { kind: 'ok' } | { kind: 'void'; reason: string } | { kind: 'problem'; reason: string };
+
+const problem = (reason: string): BetCheck => ({ kind: 'problem', reason });
+
+/** Whether a bet can be settled from a finished game: yes, no with the reason, or it has to be voided. */
+export function checkBet(config: BetConfig, gameData: any): BetCheck {
   if (config.type === 'COMPARISON') {
-    const first = String(config.participant_1.subject_id);
-    const second = String(config.participant_2.subject_id);
-    if (first === second || !teamIds.includes(first) || !teamIds.includes(second)) {
-      return "The bet's teams do not match the teams in this game.";
+    const { participant_1: first, participant_2: second, spread, operator } = config;
+    if (operator !== 'GREATER_THAN') return problem('This kind of comparison is not settled automatically.');
+    if (spread && (!['+', '-'].includes(spread.direction) || !Number.isFinite(spread.value) || spread.value < 0)) {
+      return problem('The spread is not a number with + or -.');
     }
-    return null;
+    const key = (p: Participant) => [p?.subject_type, p?.subject_id, p?.metric, p?.time_period].join('|');
+    if (key(first) === key(second)) return problem('Both sides of the bet are the same.');
+  } else if (config.type === 'THRESHOLD') {
+    if (!['OVER', 'UNDER'].includes(config.operator) || !Number.isFinite(config.threshold)) {
+      return problem('The over/under line is not a number.');
+    }
+  } else {
+    return problem('This kind of bet is not settled automatically.');
   }
-  if (config.type === 'THRESHOLD') {
-    if (!teamIds.includes(String(config.participant.subject_id))) {
-      return "The bet's team is not in this game.";
-    }
-    if (typeof config.threshold !== 'number' || !Number.isFinite(config.threshold)) {
-      return 'The over/under line is not a number.';
-    }
-    return null;
+
+  const checks = participantsOf(config).map((participant) => checkParticipant(participant, gameData));
+  return checks.find((c) => c.kind === 'problem') ?? checks.find((c) => c.kind === 'void') ?? { kind: 'ok' };
+}
+
+function checkParticipant(participant: Participant, gameData: any): BetCheck {
+  const competitors = findCompetition(gameData)?.competitors || [];
+  const id = String(participant?.subject_id);
+  const name = participant?.subject_name || 'The player';
+
+  if (participant?.subject_type === 'TEAM') {
+    if (!competitors.some((c: any) => String(c.team?.id) === id)) return problem("The bet's team is not in this game.");
+  } else if (participant?.subject_type !== 'PLAYER') {
+    return problem('The bet is not about a team or a player.');
   }
-  return 'This kind of bet is not settled automatically.';
+
+  const isScore = participant.subject_type === 'TEAM' && participant.metric === 'points';
+  if (!isScore && !boxScoreAddsUp(gameData, participant.metric)) {
+    return problem("The box score is missing, or the players' numbers do not add up to the team's.");
+  }
+
+  if (participant.subject_type === 'PLAYER') {
+    const player = getBoxScorePlayers(gameData).find((p) => p.id === id);
+    if (!player) return problem(`${name} is not listed in this game.`);
+    const hasStats = Object.keys(player.stats).length > 0;
+    if (player.didNotPlay && !hasStats) return { kind: 'void', reason: `${name} did not play.` };
+    // "--" minutes: ESPN lists the player with zeros and does not say whether he played.
+    if (player.didNotPlay || !/^\d+$/.test(player.stats.minutes ?? '')) {
+      return problem(`It is not clear whether ${name} played.`);
+    }
+  }
+
+  if (participant.time_period === 'OT' && !competitors.some((c: any) => c.linescores?.length > 4)) {
+    return { kind: 'void', reason: 'There was no overtime.' };
+  }
+  return { kind: 'ok' };
 }
 
 function findCompetition(gameData: any): any {

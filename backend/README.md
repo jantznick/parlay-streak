@@ -77,14 +77,22 @@ backend/
 
 ## Automatic settling
 
-While the server runs, it checks started NBA games every 5 minutes and settles two kinds of bets by itself: which team wins, and one team's points over/under (both full game). Results come from ESPN's free game summary, the same source as the admin Resolve button.
+While the server runs, it checks started NBA games every 5 minutes and settles comparison and over/under bets by itself: teams or players, with or without a spread, for the full game, a quarter, a half or overtime. Results come from ESPN's free game summary, the same source as the admin Resolve button. Nothing is settled before the game is final, quarter bets included, because baskets are sometimes corrected later in the game.
 
-- **Finished:** settled 10 minutes after the last play. Exactly on the line is a push.
+| Number | Read from | Settled after the last play | Checked against |
+|--------|-----------|-----------------------------|-----------------|
+| Team points, any period | the score per quarter | 10 minutes | the final score |
+| Other full-game numbers | the box score | 30 minutes | players must add up to their team |
+| Other quarter, half and overtime numbers | counted from the play-by-play | 30 minutes | the same count over the whole game must equal the box score |
+
+- **Exactly on the line** is a push. The 2nd half is Q3 and Q4, without overtime, as the published rules say.
 - **Postponed or canceled:** left pending with a note, then voided if that has not changed 24 hours after the planned start.
-- **Doubtful** (tie, missing score, quarters that do not add up, wrong teams, no result after 12 hours): never settled. It is listed under "Not settled, needs a look" on the admin page with the reason.
-- **Everything else** (spreads, players, quarters, other leagues) is still settled by hand.
+- **Voided:** bets on a player who did not play, and overtime bets when there was no overtime. A player who played but not in that quarter has 0. The published rules do not cover these.
+- **Doubtful** (numbers that do not add up, a player who is not listed, a tie, no result after 12 hours): never settled. It is listed under "Needs a look" on the admin page with the reason.
+- **Corrected afterwards:** 36 hours after the start each settled bet is compared with ESPN once more. A settled result is final; if it would end differently now, the bet is on the same list for 14 days with both numbers.
+- **By hand:** other leagues. Event bets cannot be settled at all yet.
 
-Turn it off with `FEATURE_AUTO_SETTLE=false`. The rules are in `src/services/autoSettleRules.ts`.
+Turn it off with `FEATURE_AUTO_SETTLE=false`. The rules are in `src/services/autoSettleRules.ts`, and how each number is read is in `shared/config/sports/basketball.ts`.
 
 ## Parlays and streaks
 

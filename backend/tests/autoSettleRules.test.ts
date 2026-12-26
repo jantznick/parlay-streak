@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assessGame, findBetProblem, isAutoSettleGame, isSimpleBet } from '../src/services/autoSettleRules';
+import { assessGame, checkBet, isAutoSettleBet, isAutoSettleGame, needsBoxScore } from '../src/services/autoSettleRules';
 import { getWinningSide } from '../src/services/betSettlement.service';
 import { mapEspnStatus } from '../src/services/espnStatus';
 import { hasGameStarted } from '../src/utils/parlayValidation';
-import { competitor, fixture, gameFor, hoursAfterStart, overUnderBet, setStatus, winnerBet } from './helpers';
+import { competitor, fixture, gameFor, hoursAfterStart, line, overUnderBet, participant, setStatus, winnerBet } from './helpers';
 
 const assess = (data: any, hours = 24, game = gameFor(data)) => assessGame(data, game, hoursAfterStart(data, hours));
 
@@ -94,17 +94,18 @@ test('leaves the game unsettled when the source answers with nothing or another 
   assert.equal(assessGame(fixture('final-overtime'), game, now).kind, 'uncertain');
 });
 
-test('only plain full-game team bets count as simple', () => {
+test('comparisons and over/unders are settled automatically, event bets are not', () => {
   const data = fixture('final');
-  const winner = winnerBet(data);
-  const line = overUnderBet(data, 'home', 100.5);
-  assert.equal(isSimpleBet(winner), true);
-  assert.equal(isSimpleBet(line), true);
-  assert.equal(isSimpleBet({ ...winner, spread: { direction: '+', value: 3.5 } }), false);
-  assert.equal(isSimpleBet({ ...line, participant: { ...line.participant, subject_type: 'PLAYER' } }), false);
-  assert.equal(isSimpleBet({ ...line, participant: { ...line.participant, time_period: 'Q1' } }), false);
-  assert.equal(isSimpleBet({ ...line, participant: { ...line.participant, metric: 'rebounds' } }), false);
-  assert.equal(isSimpleBet(null), false);
+  assert.equal(isAutoSettleBet(winnerBet(data)), true);
+  assert.equal(isAutoSettleBet(overUnderBet(data, 'home', 100.5)), true);
+  assert.equal(isAutoSettleBet({ type: 'EVENT' } as any), false);
+  assert.equal(isAutoSettleBet(null), false);
+});
+
+test('only team points do without the box score', () => {
+  assert.equal(needsBoxScore(line(participant('TEAM', '2', 'points', 'Q1'), 20)), false);
+  assert.equal(needsBoxScore(line(participant('TEAM', '2', 'rebounds'), 20)), true);
+  assert.equal(needsBoxScore(line(participant('PLAYER', '1'), 20)), true);
 });
 
 test('only NBA games qualify', () => {
@@ -117,10 +118,10 @@ test('only NBA games qualify', () => {
 test('spots a bet that does not belong to the game', () => {
   const data = fixture('final');
   const other = fixture('final-overtime');
-  assert.equal(findBetProblem(winnerBet(data), data), null);
-  assert.ok(findBetProblem(winnerBet(other), data));
-  assert.ok(findBetProblem(overUnderBet(other, 'home', 100.5), data));
-  assert.ok(findBetProblem({ ...overUnderBet(data, 'home', 1), threshold: 'abc' as any }, data));
+  assert.equal(checkBet(winnerBet(data), data).kind, 'ok');
+  assert.equal(checkBet(winnerBet(other), data).kind, 'problem');
+  assert.equal(checkBet(overUnderBet(other, 'home', 100.5), data).kind, 'problem');
+  assert.equal(checkBet({ ...overUnderBet(data, 'home', 1), threshold: 'abc' as any }, data).kind, 'problem');
 });
 
 test('a missing number is an error, not a push', () => {

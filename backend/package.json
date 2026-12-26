@@ -12,7 +12,7 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
-    "test": "node -r ts-node/register/transpile-only -r tsconfig-paths/register --test tests/autoSettleRules.test.ts tests/streakRules.test.ts tests/leaderboardRules.test.ts tests/autoSettle.db.test.ts && node -r ts-node/register/transpile-only -r tsconfig-paths/register --test tests/streak.db.test.ts && node -r ts-node/register/transpile-only -r tsconfig-paths/register --test tests/leaderboard.db.test.ts",
+    "test": "node -r ts-node/register/transpile-only -r tsconfig-paths/register --test --test-concurrency=1 tests/autoSettleRules.test.ts tests/betKinds.test.ts tests/streakRules.test.ts tests/leaderboardRules.test.ts tests/autoSettle.db.test.ts && node -r ts-node/register/transpile-only -r tsconfig-paths/register --test tests/streak.db.test.ts && node -r ts-node/register/transpile-only -r tsconfig-paths/register --test tests/leaderboard.db.test.ts",
     "replay-settling": "ts-node --transpile-only -r tsconfig-paths/register scripts/replay-settling.ts",
     "replay-parlays": "ts-node --transpile-only -r tsconfig-paths/register scripts/replay-parlays.ts",
     "docker:db": "docker-compose up -d",
