@@ -1,5 +1,7 @@
 # Basketball Bet Resolution Configuration Documentation
 
+> **Out of date (December 2026):** the metric functions and period times below were replaced. See "Automatic settling" in `backend/README.md` and the comments in `shared/config/sports/basketball.ts`.
+
 This document explains how the basketball bet resolution system works, including all helper functions, end period keys, and metric resolution functions.
 
 ## Table of Contents

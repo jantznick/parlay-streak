@@ -62,6 +62,10 @@ export function getTeamName(participant: any, game: Game): string {
   return participant?.subject_name || 'Unknown';
 }
 
+/** The game's final score only tells the result of full-game team points, not of a quarter or another statistic */
+const isFinalScore = (participant: any): boolean =>
+  participant?.subject_type === 'TEAM' && participant.metric === 'points' && participant.time_period === 'FULL_GAME';
+
 /**
  * Formats resolved bet text for display
  * Shows what actually happened based on outcome and scores
@@ -77,7 +81,7 @@ export function formatResolvedBetText(bet: Bet, game: Game): string {
     const p1 = compConfig.participant_1;
     const p2 = compConfig.participant_2;
     
-    if (p1?.subject_type === 'TEAM' && p2?.subject_type === 'TEAM' && 
+    if (!compConfig.spread && isFinalScore(p1) && isFinalScore(p2) && 
         game.homeScore !== null && game.awayScore !== null) {
       const name1 = getTeamName(p1, game);
       const name2 = getTeamName(p2, game);
@@ -190,15 +194,17 @@ export function formatSelectionText(
       if (side === 'participant_1') {
         name1 = spreadDir === '+' ? `${shortName1} +${spreadValue}` : `${shortName1} -${spreadValue}`;
       } else {
-        name2 = spreadDir === '+' ? `${shortName2} +${spreadValue}` : `${shortName2} -${spreadValue}`;
+        // The spread is on the first side, so the second side gets the opposite one
+        name2 = spreadDir === '+' ? `${shortName2} -${spreadValue}` : `${shortName2} +${spreadValue}`;
       }
     } else {
       name1 = shortName1;
       name2 = shortName2;
     }
     
-    // If bet is resolved, show what actually happened with scores
-    if (outcome && outcome !== 'pending' && game.homeScore !== null && game.awayScore !== null) {
+    // If a plain winner bet is resolved, show what actually happened with scores
+    if (!compConfig.spread && isFinalScore(p1) && isFinalScore(p2) &&
+        outcome && outcome !== 'pending' && game.homeScore !== null && game.awayScore !== null) {
       // Determine which participant won based on outcome and user's selection
       let winner: any;
       let loser: any;
@@ -240,7 +246,7 @@ export function formatSelectionText(
     const shortName = name.split(' ').pop() || name;
     
     // If resolved, show what actually happened
-    if (outcome && outcome !== 'pending' && game.homeScore !== null && game.awayScore !== null && participant?.subject_type === 'TEAM') {
+    if (outcome && outcome !== 'pending' && game.homeScore !== null && game.awayScore !== null && isFinalScore(participant)) {
       const pIsHome = game.metadata?.apiData?.teams?.home?.id === participant?.subject_id;
       const pScore = pIsHome ? game.homeScore : game.awayScore;
       return `${shortName} ${side} ${threshold} (${pScore})`;

@@ -18,7 +18,7 @@ httpServer.listen(PORT, () => {
 
   if (FeatureFlags.AUTO_SETTLE) {
     startAutoSettle(prisma, new ApiSportsService(), AUTO_SETTLE_INTERVAL_MS);
-    logger.info('Automatic settling of simple NBA bets is on');
+    logger.info('Automatic settling of NBA bets is on');
   }
 });
 
