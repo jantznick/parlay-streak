@@ -12,6 +12,10 @@ export interface Bet {
   displayTextOverride?: string;
   needsAdminResolution?: boolean;
   adminResolutionNotes?: string | null;
+  metadata?: {
+    /** Only sent to admins */
+    settledByHand?: { result: string; reason: string; by: { id: string; username: string }; at: string };
+  } | null;
 }
 
 /** A bet a person has to look at */
@@ -21,6 +25,7 @@ export interface ReviewBet extends Bet {
     awayTeam: string;
     startTime: string;
     status: string;
+    metadata?: any;
   };
 }
 

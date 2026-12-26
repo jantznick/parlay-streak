@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatDateWithTime } from '../../utils/formatting';
 import type { BetListItemProps } from '../../interfaces';
 
 export function BetListItem({
@@ -9,10 +10,13 @@ export function BetListItem({
   onEdit,
   onDelete,
   onResolve,
+  onSettleByHand,
   onMovePriority,
   resolvingBet,
   formatResolvedBetText
 }: BetListItemProps) {
+  const byHand = bet.metadata?.settledByHand;
+
   return (
     <div className="bg-slate-800 rounded-lg p-4 flex items-center justify-between hover:bg-slate-750 transition">
       <div className="flex items-center gap-3 flex-1">
@@ -65,6 +69,11 @@ export function BetListItem({
               Not settled: {bet.adminResolutionNotes}
             </div>
           )}
+          {byHand && (
+            <div className="text-xs text-slate-400 mt-1">
+              Entered by {byHand.by.username}, {formatDateWithTime(byHand.at)}: {byHand.reason}
+            </div>
+          )}
         </div>
       </div>
 
@@ -87,6 +96,15 @@ export function BetListItem({
         >
           {resolvingBet === bet.id ? 'Resolving...' : 'Resolve'}
         </button>
+        {bet.outcome === 'pending' && (
+          <button
+            onClick={() => onSettleByHand(bet, game)}
+            disabled={game.status === 'scheduled' && new Date(game.startTime) > new Date()}
+            className="px-3 py-1.5 text-xs bg-slate-700 hover:bg-slate-600 disabled:text-slate-500 text-white rounded transition"
+          >
+            Enter result
+          </button>
+        )}
         <button
           onClick={() => onEdit(bet, game)}
           className="px-3 py-1.5 text-xs bg-slate-700 hover:bg-slate-600 text-white rounded transition"

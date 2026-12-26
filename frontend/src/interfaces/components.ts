@@ -120,6 +120,7 @@ export interface BetListItemProps {
   onEdit: (bet: Bet, game: Game) => void;
   onDelete: (bet: Bet, game: Game) => void;
   onResolve: (bet: Bet) => void;
+  onSettleByHand: (bet: Bet, game: Game) => void;
   onMovePriority: (gameId: string, betId: string, direction: 'up' | 'down') => void;
   resolvingBet: string | null;
   formatResolvedBetText: (bet: Bet, game: Game) => string;
@@ -135,6 +136,7 @@ export interface GameCardProps {
   onForceRefresh: (gameId: string) => void;
   onDeleteBet: (bet: Bet, game: Game) => void;
   onResolveBet: (bet: Bet) => void;
+  onSettleByHand: (bet: Bet, game: Game) => void;
   onMoveBetPriority: (gameId: string, betId: string, direction: 'up' | 'down') => void;
   creatingMoneyline: string | null;
   loadingRoster: boolean;

@@ -48,6 +48,8 @@ router.get('/today', requireFeature('PUBLIC_BETS_VIEW'), async (req: Request, re
       },
       include: {
         bets: {
+          // Admin notes, and who settled a bet by hand, are not for this public page
+          omit: { metadata: true, needsAdminResolution: true, adminResolutionNotes: true },
           where: {
             // Only filter by visibility - show all bets that are visible
             OR: [

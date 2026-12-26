@@ -10,6 +10,7 @@ import { BetListItem } from '../../components/admin/BetListItem';
 import { GameCard } from '../../components/admin/GameCard';
 import { GameFilters } from '../../components/admin/GameFilters';
 import { BetsNeedingReview } from '../../components/admin/BetsNeedingReview';
+import { SettleByHandModal } from '../../components/admin/SettleByHandModal';
 import type { Bet, Game, ReviewBet, SportConfig } from '../../interfaces';
 
 
@@ -29,6 +30,7 @@ export function BetManagement() {
   const [expandedGames, setExpandedGames] = useState<Set<string>>(new Set());
   const [editingBet, setEditingBet] = useState<{ bet: Bet; game: Game } | null>(null);
   const [deletingBet, setDeletingBet] = useState<{ bet: Bet; game: Game } | null>(null);
+  const [settlingBet, setSettlingBet] = useState<{ bet: Bet; game: Pick<Game, 'homeTeam' | 'awayTeam' | 'metadata'> } | null>(null);
   const [resolvingBet, setResolvingBet] = useState<string | null>(null);
   const [creatingMoneyline, setCreatingMoneyline] = useState<string | null>(null);
   const [reviewBets, setReviewBets] = useState<ReviewBet[]>([]);
@@ -434,7 +436,7 @@ export function BetManagement() {
           </div>
         )}
 
-        <BetsNeedingReview bets={reviewBets} />
+        <BetsNeedingReview bets={reviewBets} onSettleByHand={(bet) => setSettlingBet({ bet, game: bet.game })} />
 
         {/* Games List */}
         <div className="space-y-4">
@@ -468,6 +470,7 @@ export function BetManagement() {
                   onEditBet={handleEditBet}
                   onDeleteBet={handleDeleteBet}
                   onResolveBet={handleResolveBet}
+                  onSettleByHand={(bet, game) => setSettlingBet({ bet, game })}
                   onMoveBetPriority={handleMoveBetPriority}
                   onForceRefresh={handleForceRefresh}
                   creatingMoneyline={creatingMoneyline}
@@ -497,6 +500,18 @@ export function BetManagement() {
           rosterData={rosterData}
           onClose={() => setEditingBet(null)}
           onBetUpdated={handleBetUpdated}
+        />
+      )}
+
+      {settlingBet && (
+        <SettleByHandModal
+          bet={settlingBet.bet}
+          game={settlingBet.game}
+          onClose={() => setSettlingBet(null)}
+          onSettled={() => {
+            setSettlingBet(null);
+            fetchGames();
+          }}
         />
       )}
 
