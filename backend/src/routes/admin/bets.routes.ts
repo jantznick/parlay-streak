@@ -5,7 +5,7 @@ import { requireFeature } from '../../middleware/featureFlags';
 import { PrismaClient } from '@prisma/client';
 import { logger } from '../../utils/logger';
 import { resolveBet, getSportConfig } from '../../services/betResolution.service';
-import { settleBet, voidBet } from '../../services/betSettlement.service';
+import { findHandResultProblem, handResultsFor, settleBet, settleByHand, voidBet } from '../../services/betSettlement.service';
 import { applySettledResults } from '../../services/streak.service';
 import { ApiSportsService } from '../../services/apiSports.service';
 import { checkBet, isAutoSettleBet, isAutoSettleGame, OVERDUE_MS } from '../../services/autoSettleRules';
@@ -549,6 +549,54 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
       success: false,
       error: { message: error.message || 'Failed to resolve bet', code: 'SERVER_ERROR' }
     });
+  }
+});
+
+/**
+ * @swagger
+ * /api/admin/bets/{betId}/settle-by-hand:
+ *   post:
+ *     summary: Enter a result, a push or a void for an unsettled bet, with the reason
+ *     tags: [Admin]
+ */
+router.post('/:betId/settle-by-hand', requireAuth, requireAdmin, requireFeature('ADMIN_BET_MANAGEMENT'), async (req: Request, res: Response) => {
+  const refuse = (status: number, code: string, message: string) =>
+    res.status(status).json({ success: false, error: { message, code } });
+
+  try {
+    const { betId } = req.params;
+    const { result } = req.body;
+    const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
+    if (!reason || reason.length > 500) {
+      return refuse(400, 'VALIDATION_ERROR', 'A reason of at most 500 characters is required');
+    }
+
+    const bet = await prisma.bet.findUnique({ where: { id: betId }, include: { game: true } });
+    if (!bet) return refuse(404, 'NOT_FOUND', 'Bet not found');
+    if (bet.outcome !== 'pending') {
+      return refuse(400, 'ALREADY_RESOLVED', `Bet is already resolved with outcome: ${bet.outcome}`);
+    }
+    const allowed = handResultsFor(bet.betType);
+    if (!allowed.includes(result)) {
+      return refuse(400, 'VALIDATION_ERROR', `result must be one of: ${allowed.join(', ')}`);
+    }
+    const now = new Date();
+    const problem = findHandResultProblem(bet.game, result, now);
+    if (problem) return refuse(400, 'TOO_EARLY', problem);
+
+    const admin = await prisma.user.findUniqueOrThrow({
+      where: { id: req.session.userId },
+      select: { id: true, username: true }
+    });
+    const saved = await settleByHand(prisma, bet, { result, reason, admin }, now);
+    if (!saved) return refuse(400, 'ALREADY_RESOLVED', 'Bet was already resolved');
+    await applySettledResults(prisma);
+
+    logger.info('Bet settled by hand', { betId, result, reason, adminId: admin.id, updatedSelections: saved.updatedSelections });
+    res.json({ success: true, data: saved });
+  } catch (error: any) {
+    logger.error('Error settling bet by hand', { error, betId: req.params.betId });
+    refuse(500, 'SERVER_ERROR', error.message || 'Failed to settle bet');
   }
 });
 

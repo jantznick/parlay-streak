@@ -90,9 +90,15 @@ While the server runs, it checks started NBA games every 5 minutes and settles c
 - **Voided:** bets on a player who did not play, and overtime bets when there was no overtime. A player who played but not in that quarter has 0. The published rules do not cover these.
 - **Doubtful** (numbers that do not add up, a player who is not listed, a tie, no result after 12 hours): never settled. It is listed under "Needs a look" on the admin page with the reason.
 - **Corrected afterwards:** 36 hours after the start each settled bet is compared with ESPN once more. A settled result is final; if it would end differently now, the bet is on the same list for 14 days with both numbers.
-- **By hand:** other leagues. Event bets cannot be settled at all yet.
+- **By hand:** event bets and other leagues, with "Enter result" (below).
 
 Turn it off with `FEATURE_AUTO_SETTLE=false`. The rules are in `src/services/autoSettleRules.ts`, and how each number is read is in `shared/config/sports/basketball.ts`.
+
+### Entering a result by hand
+
+"Enter result" on the admin page (`POST /api/admin/bets/:betId/settle-by-hand`) settles an unsettled bet with a winning side, a push or a void, event bets included. A reason is required; it is kept with the admin's name and the time in the bet's `metadata.settledByHand`, which only admins receive. Picks, parlays and streaks are updated by the same code as automatic settling, dated by the end of the game (2.5 hours after the start if the end is not known).
+
+A void is possible once the game has started or is postponed or canceled. A result needs a finished game, or 12 hours since the start. A bet that is already settled cannot be changed.
 
 ## Parlays and streaks
 

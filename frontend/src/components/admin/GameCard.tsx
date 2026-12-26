@@ -12,6 +12,7 @@ export function GameCard({
   onEditBet,
   onDeleteBet,
   onResolveBet,
+  onSettleByHand,
   onMoveBetPriority,
   creatingMoneyline,
   loadingRoster,
@@ -117,6 +118,7 @@ export function GameCard({
               onEdit={onEditBet}
               onDelete={onDeleteBet}
               onResolve={onResolveBet}
+              onSettleByHand={onSettleByHand}
               onMovePriority={onMoveBetPriority}
               resolvingBet={resolvingBet}
               formatResolvedBetText={formatResolvedBetText}
