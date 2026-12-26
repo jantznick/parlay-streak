@@ -34,8 +34,6 @@ export class ParlayLockingService {
         }
       });
 
-      logger.info('Checking parlays for locking', { count: buildingParlays.length });
-
       for (const parlay of buildingParlays) {
         // Check if any game in this parlay has started
         const anyGameStarted = parlay.selections.some(selection => {
@@ -81,7 +79,7 @@ export class ParlayLockingService {
 
       // Update all selections in the parlay
       await prisma.userBetSelection.updateMany({
-        where: { parlayId },
+        where: { parlayId, status: 'selected' }, // never reopen a leg that is already settled
         data: {
           status: 'locked'
         }

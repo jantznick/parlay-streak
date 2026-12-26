@@ -16,10 +16,9 @@ import {
 import {
   getParlayWithSelections,
   formatParlayResponse,
-  handleInsuranceRefund,
-  addInsuranceToParlay,
-  removeInsuranceFromParlay
+  addInsuranceToParlay
 } from '../utils/parlayHelpers';
+import { cancelInsurance } from '../services/streak.service';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -214,12 +213,7 @@ router.post('/:parlayId/add-selection', requireAuth, requireFeature('PUBLIC_BETS
     validateUserAuthenticated(userId);
 
     // Get parlay
-    const parlay = await prisma.parlay.findUnique({
-      where: { id: parlayId },
-      include: {
-        selections: true
-      }
-    });
+    const parlay = await getParlayWithSelections(prisma, parlayId);
 
     validateParlayOwnership(parlay, userId!);
     validateParlayNotLocked(parlay);
@@ -288,6 +282,9 @@ router.post('/:parlayId/add-selection', requireAuth, requireFeature('PUBLIC_BETS
       });
     }
 
+    // The insurance price depends on the number of bets, so it is taken off and can be bought again
+    await cancelInsurance(prisma, parlayId, userId!);
+
     // Update parlay betCount and parlayValue
     const newBetCount = parlay.selections.length + 1;
     const newParlayValue = calculateParlayValue(newBetCount);
@@ -346,12 +343,7 @@ router.delete('/:parlayId/selections/:selectionId', requireAuth, requireFeature(
     validateUserAuthenticated(userId);
 
     // Get parlay
-    const parlay = await prisma.parlay.findUnique({
-      where: { id: parlayId },
-      include: {
-        selections: true
-      }
-    });
+    const parlay = await getParlayWithSelections(prisma, parlayId);
 
     validateParlayOwnership(parlay, userId!);
     validateParlayNotLocked(parlay);
@@ -374,6 +366,9 @@ router.delete('/:parlayId/selections/:selectionId', requireAuth, requireFeature(
         error: { message: 'Selection does not belong to this parlay', code: 'VALIDATION_ERROR' }
       });
     }
+
+    // The insurance price depends on the number of bets, so it is taken off and can be bought again
+    await cancelInsurance(prisma, parlayId, userId!);
 
     // Delete the selection (remove the bet entirely)
     await prisma.userBetSelection.delete({
@@ -630,28 +625,16 @@ router.patch('/:parlayId', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), asyn
       });
     }
 
-    // Get user for streak and insurance status
-    const user = await prisma.user.findUnique({
-      where: { id: userId }
-    });
-
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        error: { message: 'User not found', code: 'NOT_FOUND' }
-      });
-    }
-
     // Handle insurance toggle
     if (insured && !parlay.insured) {
-      await addInsuranceToParlay(prisma, parlay, user, parlayId, getInsuranceCost);
+      await addInsuranceToParlay(prisma, parlay, getInsuranceCost);
       logger.info('Insurance added to parlay', {
         userId,
         parlayId,
         insuranceCost: parlay.insuranceCost
       });
     } else if (!insured && parlay.insured) {
-      await removeInsuranceFromParlay(prisma, parlay, user, parlayId);
+      await cancelInsurance(prisma, parlayId, userId!);
       logger.info('Insurance removed from parlay', {
         userId,
         parlayId,
@@ -699,20 +682,13 @@ router.delete('/:parlayId', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), asy
     validateUserAuthenticated(userId);
 
     // Get parlay
-    const parlay = await prisma.parlay.findUnique({
-      where: { id: parlayId }
-    });
+    const parlay = await getParlayWithSelections(prisma, parlayId);
 
     validateParlayOwnership(parlay, userId!);
     validateParlayNotLocked(parlay);
 
-    // Get user for insurance refund
-    const user = await prisma.user.findUnique({
-      where: { id: userId }
-    });
-
     // Refund insurance if applicable
-    await handleInsuranceRefund(prisma, parlay, user, parlayId);
+    await cancelInsurance(prisma, parlayId, userId!);
 
     // If parlay has only 1 bet, convert it back to a single bet instead of deleting
     if (parlay.betCount === 1) {
@@ -746,6 +722,12 @@ router.delete('/:parlayId', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), asy
       data: { message: 'Parlay deleted successfully' }
     });
   } catch (error: any) {
+    if (error.status) {
+      return res.status(error.status).json({
+        success: false,
+        error: { message: error.message, code: error.code }
+      });
+    }
     logger.error('Error deleting parlay', { error: error.message, stack: error.stack });
     res.status(500).json({
       success: false,

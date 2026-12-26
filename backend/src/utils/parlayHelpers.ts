@@ -3,6 +3,7 @@
  */
 
 import { PrismaClient } from '@prisma/client';
+import { buyInsurance } from '../services/streak.service';
 
 /**
  * Fetches a parlay with its selections and related data
@@ -54,6 +55,7 @@ export function formatParlayResponse(parlay: any, includeSelections: boolean = t
           };
           if (includeSelectionStatus) {
             selection.status = s.status;
+            selection.outcome = s.outcome;
           }
           return selection;
         })
@@ -63,45 +65,11 @@ export function formatParlayResponse(parlay: any, includeSelections: boolean = t
 }
 
 /**
- * Handles insurance refund when removing insurance or deleting a parlay
- */
-export async function handleInsuranceRefund(
-  prisma: PrismaClient,
-  parlay: any,
-  user: any,
-  parlayId: string
-): Promise<void> {
-  if (!parlay.insured || !user) {
-    return;
-  }
-
-  const refundAmount = parlay.insuranceCost;
-  const newStreak = user.currentStreak + refundAmount;
-
-  const updateData: any = {
-    currentStreak: newStreak
-  };
-
-  // Only unlock insurance if this was the locked parlay
-  if (user.lastInsuredParlayId === parlayId) {
-    updateData.insuranceLocked = false;
-    updateData.lastInsuredParlayId = null;
-  }
-
-  await prisma.user.update({
-    where: { id: user.id },
-    data: updateData
-  });
-}
-
-/**
  * Adds insurance to a parlay
  */
 export async function addInsuranceToParlay(
   prisma: PrismaClient,
   parlay: any,
-  user: any,
-  parlayId: string,
   getInsuranceCost: (parlayValue: number, currentStreak: number) => number
 ): Promise<void> {
   if (parlay.betCount < 4) {
@@ -111,70 +79,5 @@ export async function addInsuranceToParlay(
     throw error;
   }
 
-  if (user.insuranceLocked) {
-    const error: any = new Error('Insurance is locked. Complete an uninsured bet first.');
-    error.status = 400;
-    error.code = 'INSURANCE_LOCKED';
-    throw error;
-  }
-
-  const insuranceCost = getInsuranceCost(parlay.parlayValue, user.currentStreak);
-  const newStreak = Math.max(0, user.currentStreak - insuranceCost);
-
-  // Update user streak and insurance status
-  await prisma.user.update({
-    where: { id: user.id },
-    data: {
-      currentStreak: newStreak,
-      insuranceLocked: true,
-      lastInsuredParlayId: parlayId
-    }
-  });
-
-  // Update parlay
-  await prisma.parlay.update({
-    where: { id: parlayId },
-    data: {
-      insured: true,
-      insuranceCost
-    }
-  });
+  await buyInsurance(prisma, parlay.id, parlay.userId, getInsuranceCost);
 }
-
-/**
- * Removes insurance from a parlay
- */
-export async function removeInsuranceFromParlay(
-  prisma: PrismaClient,
-  parlay: any,
-  user: any,
-  parlayId: string
-): Promise<void> {
-  const refundAmount = parlay.insuranceCost;
-  const newStreak = user.currentStreak + refundAmount;
-
-  const updateData: any = {
-    currentStreak: newStreak
-  };
-
-  // Only unlock insurance if this was the locked parlay
-  if (user.lastInsuredParlayId === parlayId) {
-    updateData.insuranceLocked = false;
-    updateData.lastInsuredParlayId = null;
-  }
-
-  await prisma.user.update({
-    where: { id: user.id },
-    data: updateData
-  });
-
-  // Update parlay
-  await prisma.parlay.update({
-    where: { id: parlayId },
-    data: {
-      insured: false,
-      insuranceCost: 0
-    }
-  });
-}
-

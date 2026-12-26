@@ -6,6 +6,7 @@ import { PrismaClient } from '@prisma/client';
 import { logger } from '../../utils/logger';
 import { resolveBet, getSportConfig } from '../../services/betResolution.service';
 import { settleBet } from '../../services/betSettlement.service';
+import { applySettledResults } from '../../services/streak.service';
 import { ApiSportsService } from '../../services/apiSports.service';
 import { OVERDUE_MS } from '../../services/autoSettleRules';
 import { generateDisplayText } from './utils/betDisplayText';
@@ -487,6 +488,7 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
       });
     }
     const { bet: updatedBet, updatedSelections } = saved;
+    await applySettledResults(prisma);
 
     logger.info('Bet resolved successfully', {
       betId,
