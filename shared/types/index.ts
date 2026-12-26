@@ -102,10 +102,22 @@ export interface ApiResponse<T = any> {
 }
 
 // Leaderboard types
+export const LEADERBOARDS = ['current-streak', 'longest-streak', 'hot-hand', 'total-points', 'monthly', 'weekly'] as const;
+export type LeaderboardName = (typeof LEADERBOARDS)[number];
+
+/** Public, so usernames and streak data only (see the privacy policy): never ids or emails. */
 export interface LeaderboardEntry {
-  userId: string;
+  rank: number; // players with the same value share a rank
   username: string;
-  value: number; // streak or points
-  rank: number;
+  value: number; // streak or points; for hot-hand, points per hour
+  gained?: number; // hot-hand only: how much the streak grew in the last 24 hours
+  isYou: boolean;
+}
+
+export interface Leaderboard {
+  board: LeaderboardName;
+  entries: LeaderboardEntry[];
+  you: LeaderboardEntry | null; // the signed-in player's own place, also when it is below the entries shown
+  periodStart?: string; // monthly and weekly only
 }
 

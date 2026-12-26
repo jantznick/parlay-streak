@@ -18,6 +18,7 @@ import authRoutes from './routes/auth.routes';
 import adminRoutes from './routes/admin.routes';
 import betsRoutes from './routes/bets.routes';
 import parlayRoutes from './routes/parlay.routes';
+import leaderboardRoutes from './routes/leaderboard.routes';
 // import gameRoutes from './routes/game.routes';
 
 const app = express();
@@ -116,6 +117,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/bets', betsRoutes);
 app.use('/api/parlays', parlayRoutes);
+app.use('/api/leaderboards', leaderboardRoutes);
 // app.use('/api/games', gameRoutes);
 
 // Error handling

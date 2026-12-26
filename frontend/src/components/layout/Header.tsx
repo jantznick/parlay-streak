@@ -1,13 +1,13 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { HiCog6Tooth, HiArrowRightOnRectangle } from 'react-icons/hi2';
+import { HiCog6Tooth, HiArrowRightOnRectangle, HiTrophy } from 'react-icons/hi2';
 
 interface HeaderProps {
   title?: string;
 }
 
 export function Header({ title }: HeaderProps) {
-  const { user, logout } = useAuth();
+  const { user, loading, logout } = useAuth();
 
   const handleLogout = async () => {
     try {
@@ -35,6 +35,14 @@ export function Header({ title }: HeaderProps) {
               </>
             )}
           </div>
+          {!user && !loading && (
+            <Link
+              to="/login"
+              className="px-3 sm:px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition font-medium text-sm sm:text-base whitespace-nowrap"
+            >
+              Sign in
+            </Link>
+          )}
           {user && (
             <div className="flex items-center gap-2 sm:gap-4 flex-shrink-0">
               <span className="text-slate-300 text-sm sm:text-base hidden sm:inline">
@@ -49,6 +57,14 @@ export function Header({ title }: HeaderProps) {
                   <span className="sm:hidden">A</span>
                 </Link>
               )}
+              <Link
+                to="/leaderboards"
+                className="p-2 bg-slate-800 text-slate-300 rounded-lg hover:bg-slate-700 transition"
+                title="Leaderboards"
+                aria-label="Leaderboards"
+              >
+                <HiTrophy className="w-5 h-5" />
+              </Link>
               <Link
                 to="/settings"
                 className="p-2 bg-slate-800 text-slate-300 rounded-lg hover:bg-slate-700 transition"

@@ -189,13 +189,17 @@ async function addRow(
 }
 
 async function readEvents(tx: Tx, userId: string) {
-  const rows = await tx.streakHistory.findMany({
-    where: { userId },
-    include: {
-      parlay: { select: { createdAt: true, insured: true } },
-      selection: { select: { createdAt: true } },
-    },
-  });
+  return toEvents(await tx.streakHistory.findMany({ where: { userId }, include: eventDetails }));
+}
+
+/** What toEvents needs to know about each streak_history row. */
+export const eventDetails = {
+  parlay: { select: { createdAt: true, insured: true } },
+  selection: { select: { createdAt: true } },
+} satisfies Prisma.StreakHistoryInclude;
+
+/** Rows of streak_history as streak events, in the order they happened. */
+export function toEvents<T extends Prisma.StreakHistoryGetPayload<{ include: typeof eventDetails }>>(rows: T[]) {
   return sortEvents(
     rows.map((row) => ({
       id: row.id,
