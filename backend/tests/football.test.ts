@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { flattenDrives, FOOTBALL_CONFIG } from '@shared/config/sports/football';
-import { assessGame, canSettleDuringGame, checkBet } from '../src/services/autoSettleRules';
+import { assessGame, canSettleDuringGame, checkBet, completeBoxScore } from '../src/services/autoSettleRules';
 import { resolveBet } from '../src/services/betResolution.service';
 import { makeBets, RecentForm } from '../src/services/dailyBets/betRules';
 import { numberIn } from '../src/services/dailyBets/matchups';
@@ -72,4 +72,19 @@ test('the daily picks of a game are mostly matchups, settled by the same numbers
     }
   }
   assert.ok(checked >= 20, `${checked} checked`);
+});
+
+test("a kicker whose team never kicked for points has 0, one who did not play voids the pick", () => {
+  const data = load();
+  const kicking = data.boxscore.players[0].statistics.find((t: any) => t.name === 'kicking');
+  kicking.athletes = [];
+  const kicker = { ...participant('PLAYER', '77', 'kicking_points'), subject_name: 'Al Van Boot' };
+  const pick = line(kicker, 5.5);
+  assert.equal(checkBet(pick, completeBoxScore(data, [pick], SPORT), SPORT).kind, 'void');
+  data.plays.push({ id: 'k', type: { id: '53', text: 'Kickoff' }, text: 'A.Van Boot kicks 60 yards from NE 35 to NYJ 5.', period: { number: 1 } });
+  const complete = completeBoxScore(data, [pick], SPORT);
+  assert.deepEqual(checkBet(pick, complete, SPORT), { kind: 'ok' });
+  const result = resolveBet(pick, complete, FOOTBALL_CONFIG);
+  assert.deepEqual([result.outcome, (result as any).resolutionStatSnapshot.participant.stat], ['loss', 0]);
+  assert.equal(kicking.athletes.length, 0);
 });

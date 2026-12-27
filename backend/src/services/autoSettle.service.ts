@@ -16,6 +16,7 @@ import {
   BOX_SCORE_DELAY_MS,
   canSettleDuringGame,
   checkBet,
+  completeBoxScore,
   isAutoSettleBet,
   isAutoSettleGame,
   leagueOf,
@@ -39,9 +40,10 @@ export interface GameDataSource {
   getGameData(sport: string, league: string, gameId: string): Promise<any>;
 }
 
-function readGame(source: GameDataSource, game: Game): Promise<any> {
+async function readGame(source: GameDataSource, game: Game, bets: Bet[]): Promise<any> {
   const { sport, league } = leagueOf(game)!;
-  return source.getGameData(sport, league, game.externalId || '');
+  const gameData = await source.getGameData(sport, league, game.externalId || '');
+  return completeBoxScore(gameData, bets.map((bet) => bet.config as unknown as BetConfig), sport);
 }
 
 export interface AutoSettleSummary {
@@ -107,7 +109,7 @@ async function settleGame(
   now: Date,
   summary: AutoSettleSummary
 ): Promise<void> {
-  const gameData = await readGame(source, game);
+  const gameData = await readGame(source, game, bets);
   const assessment = assessGame(gameData, game, now);
 
   switch (assessment.kind) {
@@ -228,7 +230,7 @@ export async function checkForCorrections(
     if (bets.length === 0 || bets.every((bet) => bet.lastFetchedAt && bet.lastFetchedAt > ago(OVERDUE_RECHECK_MS))) continue;
 
     try {
-      const gameData = await readGame(source, game);
+      const gameData = await readGame(source, game, bets);
       if (!gameData?.header?.id) throw new Error('ESPN returned no data');
       const assessment = assessGame(gameData, game, now);
       for (const bet of bets) {
@@ -271,7 +273,7 @@ export async function checkEarlyResults(prisma: PrismaClient, source: GameDataSo
     const bets = game.bets.filter((bet) => !(bet.metadata as any).finalCheck && !(bet.metadata as any).corrections);
     if (bets.length === 0 || bets.every((bet) => bet.lastFetchedAt && bet.lastFetchedAt > ago(BOX_SCORE_DELAY_MS))) continue;
     try {
-      const gameData = await readGame(source, game);
+      const gameData = await readGame(source, game, bets);
       const assessment = assessGame(gameData, game, now);
       const over = assessment.kind === 'final' && now.getTime() - (assessment.endTime ?? game.startTime).getTime() >= BOX_SCORE_DELAY_MS;
       if (assessment.kind === 'final') {
