@@ -11,26 +11,31 @@ const at = (hour: number, change: StreakEvent['change'], pickedAt = 0): StreakEv
   change,
 });
 const add = (points: number) => ({ type: 'add' as const, points });
+const hour = (h: number) => new Date(h * 3600_000);
+/** A parlay whose picks end one hour after another */
+const legs = (...outcomes: Array<string | null>) => evaluateParlay(outcomes.map((outcome, i) => ({ outcome, time: hour(i + 1) })));
 const reset = { type: 'reset' as const };
 
 test('parlay values follow the published table', () => {
-  for (const [legs, value] of [[1, 1], [2, 2], [3, 4], [4, 8], [5, 16]]) {
-    assert.deepEqual(evaluateParlay(Array(legs).fill('win')), { status: 'won', value });
+  for (const [count, value] of [[1, 1], [2, 2], [3, 4], [4, 8], [5, 16]]) {
+    assert.deepEqual(legs(...Array(count).fill('win')), { status: 'won', value, time: hour(count) });
   }
 });
 
-test('one lost leg loses the parlay, but only once every leg is settled', () => {
-  assert.equal(evaluateParlay(['win', 'loss', 'win']).status, 'lost');
-  assert.equal(evaluateParlay(['loss', null, 'win']).status, 'open');
-  assert.equal(evaluateParlay(['win', null]).status, 'open');
-  assert.equal(evaluateParlay([]).status, 'open');
+test('one lost leg loses the parlay at once, at the time of the earliest miss', () => {
+  assert.equal(legs('win', 'loss', 'win').status, 'lost');
+  assert.deepEqual(legs('win', null, 'loss', 'loss'), { status: 'lost', value: 8, time: hour(3) });
+  assert.deepEqual(evaluateParlay([{ outcome: 'loss', time: hour(9) }, { outcome: 'loss', time: hour(4) }]), { status: 'lost', value: 2, time: hour(4) });
+  assert.equal(legs('win', null).status, 'open');
+  assert.equal(legs('void', null).status, 'open');
+  assert.equal(legs().status, 'open');
 });
 
 test('voided and pushed legs drop out', () => {
-  assert.deepEqual(evaluateParlay(['win', 'void', 'win', 'win']), { status: 'won', value: 4 });
-  assert.deepEqual(evaluateParlay(['win', 'push']), { status: 'won', value: 1 });
-  assert.equal(evaluateParlay(['void', 'loss']).status, 'lost');
-  assert.equal(evaluateParlay(['void', 'push']).status, 'void');
+  assert.deepEqual(legs('win', 'void', 'win', 'win'), { status: 'won', value: 4, time: hour(4) });
+  assert.deepEqual(legs('win', 'push'), { status: 'won', value: 1, time: hour(1) });
+  assert.equal(legs('void', 'loss').status, 'lost');
+  assert.equal(legs('void', 'push').status, 'void');
 });
 
 test('the published timeline: 20, 22, 26, 0, 8', () => {

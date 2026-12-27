@@ -106,6 +106,54 @@ test('a loss that was a win: the streak carries on through it, for both sides of
   assert.deepEqual([await numbers(home.id), await numbers(away.id)], [[3, 3, 3], [0, 0, 0]]);
 });
 
+test('the first miss corrected to a hit opens the parlay again while picks are still to come', options, async () => {
+  const user = await addUser('player');
+  await prisma.user.update({ where: { id: user.id }, data: { currentStreak: 9, longestStreak: 9 } });
+  const bets = [await addBet(1), await addBet(2), await addBet(5)];
+  const parlay = await addParlay(user.id, ...bets);
+  await settle(bets[0], HOME);
+  await settle(bets[1], AWAY);
+  assert.deepEqual([(await readParlay(parlay.id)).status, (await readUser(user.id)).currentStreak], ['lost', 0]);
+
+  await correct(bets[1], HOME);
+  const open = await readParlay(parlay.id);
+  assert.deepEqual([open.status, open.resolvedAt, open.lastGameEndTime], ['locked', null, null]);
+  assert.equal((await readUser(user.id)).currentStreak, 9);
+
+  await settle(bets[2], HOME);
+  assert.equal((await readParlay(parlay.id)).status, 'won');
+  assert.deepEqual(await numbers(user.id), [13, 13, 4]);
+});
+
+test('with a second miss the parlay stays lost, from that miss on', options, async () => {
+  const user = await addUser('player');
+  const bets = [await addBet(2), await addBet(5), await addBet(9)];
+  const parlay = await addParlay(user.id, ...bets);
+  for (const bet of bets.slice(0, 2)) await settle(bet, AWAY);
+  await correct(bets[0], HOME);
+  const saved = await readParlay(parlay.id);
+  assert.deepEqual([saved.status, saved.lastGameEndTime], ['lost', hour(5)]);
+  assert.equal(await prisma.streakHistory.count({ where: { parlayId: parlay.id } }), 1);
+});
+
+test('an insured parlay opened again locks insurance again', options, async () => {
+  const user = await addUser('player');
+  await prisma.user.update({ where: { id: user.id }, data: { currentStreak: 9, longestStreak: 9 } });
+  const bets = [await addBet(2), await addBet(5), await addBet(8), await addBet(9)];
+  const parlay = await addParlay(user.id, ...bets);
+  await buyInsurance(prisma, parlay.id, user.id, () => 3, hour(1));
+  await settle(bets[0], AWAY);
+  const single = await addBet(4);
+  await pick(user.id, single);
+  await settle(single, HOME);
+  let now = await readUser(user.id);
+  assert.deepEqual([now.currentStreak, now.insuranceLocked], [7, false]);
+
+  await correct(bets[0], HOME);
+  now = await readUser(user.id);
+  assert.deepEqual([now.currentStreak, now.insuranceLocked, (await readParlay(parlay.id)).insured], [7, true, true]);
+});
+
 test('a parlay already paid is taken back, and the streak built on it afterwards starts from 0', options, async () => {
   const user = await addUser('player');
   const [first, second, single, last] = [await addBet(1), await addBet(3), await addBet(5), await addBet(7)];

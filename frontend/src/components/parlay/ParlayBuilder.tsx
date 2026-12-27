@@ -22,6 +22,7 @@ export function ParlayBuilder() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmLock, setConfirmLock] = useState(false);
   /** On a phone the builder is a bar at the bottom that opens over the page */
   const [expanded, setExpanded] = useState(false);
   const parlayId = activeParlay?.id;
@@ -140,6 +141,22 @@ export function ParlayBuilder() {
     setActiveParlay(null);
     setIsParlayBuilderOpen(false);
     triggerRefresh();
+  };
+
+  const handleLock = async () => {
+    setConfirmLock(false);
+    setLoading(true);
+    setError(null);
+    try {
+      await api.lockParlay(activeParlay.id);
+      setActiveParlay(null);
+      setIsParlayBuilderOpen(false);
+      triggerRefresh();
+    } catch (err: any) {
+      setError(err.message || 'Failed to lock parlay');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const performDeleteParlay = async () => {
@@ -374,6 +391,15 @@ export function ParlayBuilder() {
             >
               {saving ? 'Saved!' : 'Save Parlay'}
             </button>
+            {activeParlay.betCount >= 2 && (
+              <button
+                onClick={() => setConfirmLock(true)}
+                disabled={loading}
+                className="w-full px-4 py-2 rounded-lg font-medium bg-slate-800 hover:bg-slate-700 text-yellow-400 transition"
+              >
+                🔒 Lock Parlay
+              </button>
+            )}
             <button
               onClick={() => setConfirmDelete(true)}
               disabled={loading}
@@ -385,6 +411,16 @@ export function ParlayBuilder() {
         )}
       </div>
     </div>
+
+      <ConfirmModal
+        isOpen={confirmLock}
+        title="Lock Parlay"
+        message="Once locked, you cannot change or delete this parlay. It locks by itself when its first game starts."
+        confirmText="Lock"
+        cancelText="Cancel"
+        onConfirm={handleLock}
+        onCancel={() => setConfirmLock(false)}
+      />
 
       {/* Delete Confirmation Modal */}
       <ConfirmModal

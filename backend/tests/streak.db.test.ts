@@ -87,17 +87,46 @@ test('a won parlay adds its value and is closed', options, async () => {
   assert.equal((await readUser()).currentStreak, 4);
 });
 
-test('an unsettled leg keeps the parlay open, even next to a lost one', options, async () => {
+test('the first miss loses the parlay; the rest is settled and changes nothing more', options, async () => {
   await setStreak(9);
-  const parlay = await addParlay(['loss', 1], [null, 5]);
-  assert.deepEqual(await applySettledResults(prisma), { parlaysFinished: 0, singlesCounted: 0 });
-  assert.equal((await readParlay(parlay.id)).status, 'locked');
-  assert.equal((await readUser()).currentStreak, 9);
+  const parlay = await addParlay(['win', 1], ['loss', 2], [null, 5]);
+  await applySettledResults(prisma);
+  let saved = await readParlay(parlay.id);
+  assert.deepEqual([saved.status, saved.lastGameEndTime], ['lost', hour(2)]);
+  assert.equal((await readUser()).currentStreak, 0);
 
+  await addPick(['win', 3]);
+  await settleLegs(parlay.id, 'loss', 5);
+  assert.deepEqual(await applySettledResults(prisma), { parlaysFinished: 0, singlesCounted: 1 });
+  saved = await readParlay(parlay.id);
+  assert.deepEqual([saved.status, saved.lastGameEndTime], ['lost', hour(2)]);
+  assert.equal((await readUser()).currentStreak, 1);
+  assert.equal(await prisma.streakHistory.count({ where: { parlayId: parlay.id } }), 1);
+  assert.equal(await prisma.userBetSelection.count({ where: { parlayId: parlay.id, outcome: 'loss' } }), 2);
+});
+
+test('an earlier miss that is settled later moves the loss back to its own time', options, async () => {
+  await setStreak(9);
+  const parlay = await addParlay(['loss', 6], [null, 2]);
+  await addPick(['win', 4]);
+  await applySettledResults(prisma);
+  assert.equal((await readUser()).currentStreak, 0); // 9, 10 at 4, 0 at 6
+
+  await settleLegs(parlay.id, 'loss', 2);
+  await applySettledResults(prisma);
+  assert.deepEqual((await readParlay(parlay.id)).lastGameEndTime, hour(2));
+  assert.equal((await readUser()).currentStreak, 1); // 0 at 2, 1 at 4
+  assert.deepEqual(await applySettledResults(prisma), { parlaysFinished: 0, singlesCounted: 0 });
+});
+
+test('no miss yet: the parlay stays open until its last pick', options, async () => {
+  const parlay = await addParlay(['win', 1], [null, 5], ['push', 2]);
+  await applySettledResults(prisma);
+  assert.equal((await readParlay(parlay.id)).status, 'locked');
   await settleLegs(parlay.id, 'win', 5);
   await applySettledResults(prisma);
-  assert.equal((await readParlay(parlay.id)).status, 'lost');
-  assert.equal((await readUser()).currentStreak, 0);
+  const saved = await readParlay(parlay.id);
+  assert.deepEqual([saved.status, saved.parlayValue, saved.lastGameEndTime], ['won', 2, hour(5)]);
 });
 
 test('voided legs lower the value; all voided leaves the streak alone', options, async () => {
@@ -140,18 +169,22 @@ test('a result that arrives late counts at the time its game ended', options, as
 
 test('insurance: a miss keeps the streak, and a later uninsured result unlocks it', options, async () => {
   await setStreak(20);
-  const parlay = await addParlay(['win', 5], ['loss', 6], ['win', 7], [null, 8]);
+  const parlay = await addParlay(['win', 5], ['loss', 6], [null, 8], [null, 8]);
   await buyInsurance(prisma, parlay.id, (await readUser()).id, cost, hour(1));
   let user = await readUser();
   assert.deepEqual([user.currentStreak, user.insuranceLocked], [15, true]);
 
-  await addPick(['win', 7]); // before the insured parlay ends: does not unlock
-  await settleLegs(parlay.id, 'win', 8);
+  await addPick(['win', 5]); // before the insured parlay's miss: does not unlock
   await applySettledResults(prisma);
   user = await readUser();
   assert.deepEqual([user.currentStreak, user.insuranceLocked], [16, true]);
 
-  await addPick(['win', 9]);
+  await addPick(['win', 7]); // after the miss, while the parlay's other picks are still being played
+  await applySettledResults(prisma);
+  user = await readUser();
+  assert.deepEqual([user.currentStreak, user.insuranceLocked], [17, false]);
+
+  await settleLegs(parlay.id, 'win', 8);
   await applySettledResults(prisma);
   user = await readUser();
   assert.deepEqual([user.currentStreak, user.insuranceLocked], [17, false]);
