@@ -16,10 +16,12 @@ class ParlayStreakHeader extends HTMLElement {
                 <a href="#how-it-works" class="text-gray-300 hover:text-orange-600 transition">How It Works</a>
                 <a href="#mechanics" class="text-gray-300 hover:text-orange-600 transition">Game Mechanics</a>
                 <a href="#leaderboards" class="text-gray-300 hover:text-orange-600 transition">Leaderboards</a>
+                <a href="#examples" class="text-gray-300 hover:text-orange-600 transition">Examples</a>
                 <a href="#todays-bets" class="text-gray-300 hover:text-orange-600 transition">Today's Bets</a>
               </div>
-              <div>
-                <a href="#waitlist" class="bg-gradient-to-r from-orange-600 to-red-700 text-white px-6 py-2 rounded-lg font-semibold hover:shadow-lg transition">
+              <div class="flex items-center gap-3 sm:gap-4 text-sm sm:text-base whitespace-nowrap">
+                <a href="%VITE_APP_URL%/login" class="text-gray-300 hover:text-orange-600 transition">Sign in</a>
+                <a href="#waitlist" class="bg-gradient-to-r from-orange-600 to-red-700 text-white px-3 sm:px-6 py-2 rounded-lg font-semibold hover:shadow-lg transition">
                   Get Notified
                 </a>
               </div>

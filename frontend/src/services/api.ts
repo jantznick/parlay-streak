@@ -1,5 +1,5 @@
 import type { ApiResponse } from '../interfaces';
-import type { DailyBetsOverview, Leaderboard, LeaderboardName, SampleGame } from '@shared/types';
+import type { DailyBetsOverview, Leaderboard, LeaderboardName } from '@shared/types';
 
 import { API_URL } from '../config/addresses';
 
@@ -145,10 +145,6 @@ class ApiService {
   // Public bets endpoint
   async getTodaysBets(date: string, timezoneOffset: number): Promise<ApiResponse<{ games: any[] }>> {
     return this.request<{ games: any[] }>(`/api/bets/today?date=${date}&timezoneOffset=${timezoneOffset}`);
-  }
-
-  async getSampleBets(): Promise<ApiResponse<{ games: SampleGame[] }>> {
-    return this.request<{ games: SampleGame[] }>('/api/bets/samples');
   }
 
   async getLeaderboard(board: LeaderboardName): Promise<ApiResponse<Leaderboard>> {

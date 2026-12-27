@@ -194,6 +194,8 @@ test('home page samples: open bets of the next day with games, different kinds, 
   assert.equal(bets.length, 4);
   assert.equal(new Set(bets.map((bet) => bet.id)).size, 4);
   assert.ok(!('source' in bets[0]) && !('autoKey' in bets[0]) && !('metadata' in bets[0]));
+  for (const bet of bets) assert.ok(bet.sides.length === 2 && bet.sides.every((side) => side.label && !side.label.startsWith('Side')), bet.displayText);
+  assert.ok(today.every((g) => g.openBets >= g.bets.length));
 
   // Both of today's games have started: tomorrow's
   const tonight = await getSampleGames(prisma, new Date('2026-12-27T02:00:00Z'));
