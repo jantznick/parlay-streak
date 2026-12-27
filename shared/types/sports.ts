@@ -78,6 +78,8 @@ export interface SportConfig {
   canEndWithoutScore: boolean;
   /** Whether a game can end in a tie. A pick on the winner is then a push. */
   canTie?: boolean;
+  /** What the periods are called while a game is on, when the time periods above do not say it */
+  periodNames?: string[];
   /**
    * Get the resolution UTC time for a specific time period
    * This determines when a bet for that period was actually resolved

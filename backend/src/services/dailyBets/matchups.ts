@@ -37,18 +37,36 @@ export function numberIn(game: FinishedGame, participant: Pick<Participant, 'sub
   }
   const own = [game.home, game.away].find((t) => t.id === participant.subject_id);
   if (!own) return null;
-  // Points and goals are the score, which is not among the counts
-  if (!['points', 'goals'].includes(participant.metric)) return own.counts[participant.metric]?.[participant.time_period] ?? null;
+  const counted = own.counts[participant.metric]?.[participant.time_period];
+  // Points and goals are the score, which is usually not among the counts
+  if (counted !== undefined || !['points', 'goals'].includes(participant.metric)) return counted ?? null;
   if (participant.time_period === 'FULL_GAME') return own.score;
   if (participant.time_period === 'H1') return own.periods[0] + own.periods[1];
   return own.periods[['1', '2', '3', '4'].indexOf(participant.time_period.slice(1))] ?? null;
+}
+
+interface Outcome { value: number; weight: number }
+
+/** Which players' numbers usually come out lower than lately, and by how much: { receptions: 0.13 } */
+export type Shortfall = Record<string, number>;
+
+/**
+ * A player who stands out lately is often on a good run. 13 percent less than 4 catches is 3 about half of the
+ * time and 4 the other half.
+ */
+function expected(value: number, shortfall: number): Outcome[] {
+  const less = value > 0 ? value * shortfall : 0;
+  const whole = Math.floor(less);
+  const rest = less - whole;
+  return [{ value: value - whole, weight: 1 - rest }, { value: value - whole - 1, weight: rest }].filter(({ weight }) => weight > 0);
 }
 
 interface Contender {
   participant: Participant;
   /** "Nikola Jokic" or "the Suns" */
   name: string;
-  values: number[];
+  /** What to expect, with how likely each is */
+  outcomes: Outcome[];
   average: number;
   /** The better known, the more fun. Teams count as nobody in particular. */
   fame: number;
@@ -62,17 +80,18 @@ export interface MatchupInput {
 
 const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
-function contenders(side: MatchupInput['home'], wanted: PlayerSide | TeamSide): Contender[] {
+function contenders(side: MatchupInput['home'], wanted: PlayerSide | TeamSide, shortfall: Shortfall): Contender[] {
   const make = (participant: Participant, games: number[] | Array<number | null>, rest: Pick<Contender, 'name' | 'fame' | 'playerId'>): Contender[] => {
     const values = games.filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
     if (values.length < 5 || mean(values) < MIN_AVERAGE) return [];
-    return [{ participant, values, average: mean(values), ...rest }];
+    const less = wanted.who === 'player' ? shortfall[wanted.metric] ?? 0 : 0;
+    return [{ participant, outcomes: values.flatMap((value) => expected(value, less)), average: mean(values), ...rest }];
   };
   if (wanted.who === 'team') {
     const participant: Participant = {
       subject_type: 'TEAM', subject_id: side.info.id, subject_name: side.info.name, metric: wanted.metric, time_period: wanted.period,
     };
-    return make(participant, side.games.map((g) => numberIn(g, participant)), { name: `the ${side.info.short}`, fame: 0 });
+    return make(participant, side.games.map((g) => numberIn(g, participant)), { name: side.info.isPlace ? side.info.short : `the ${side.info.short}`, fame: 0 });
   }
   return side.players.flatMap((form) =>
     make(
@@ -84,11 +103,12 @@ function contenders(side: MatchupInput['home'], wanted: PlayerSide | TeamSide): 
 }
 
 /** How often the first number beats the second plus `line`, over every combination of recent games */
-function chanceAbove(first: number[], second: number[], line: number): number {
+function chanceAbove(first: Outcome[], second: Outcome[], line: number): number {
   let wins = 0;
-  for (const a of first) for (const b of second) if (a - b > line) wins++;
+  for (const a of first) for (const b of second) if (a.value - b.value > line) wins += a.weight * b.weight;
   // Recent games look more certain than they are
-  const pairs = first.length * second.length;
+  const games = (outcomes: Outcome[]) => outcomes.reduce((sum, { weight }) => sum + weight, 0);
+  const pairs = games(first) * games(second);
   return (wins + 0.05 * pairs) / (1.1 * pairs);
 }
 
@@ -101,7 +121,7 @@ function balance(kind: MatchupKind, first: Contender, second: Contender): Matchu
   const most = maxHeadStart(Math.min(first.average, second.average));
   let best: Matchup | null = null;
   for (let line = -most - 0.5; line <= most + 0.5; line++) {
-    const chance = chanceAbove(first.values, second.values, line);
+    const chance = chanceAbove(first.outcomes, second.outcomes, line);
     const headStart = Math.abs(line) - 0.5;
     const off = Math.abs(chance - 0.5);
     if (off > EVEN_MARGIN) continue;
@@ -118,7 +138,7 @@ function toDraft({ kind, first, second, line, chance, headStart }: Matchup): Bet
   // Below zero the first side gets the points and the tie, above zero the second
   const helped = line < 0 ? first : second;
   const who = helped.name;
-  const plural = helped.participant.subject_type === 'TEAM';
+  const plural = who.startsWith('the ');
   const [start, win] = plural ? ['start', 'win'] : ['starts', 'wins'];
   const capital = who[0].toUpperCase() + who.slice(1);
   const rule = headStart > 0 ? `${capital} ${start} ${headStart} up and ${win} a tie.` : `${capital} ${win} a tie.`;
@@ -154,7 +174,7 @@ const isTeamOnly = (kind: MatchupKind) => kind.first.who === 'team';
 const familyOf = (kind: MatchupKind) => kind.key.replace(/-[QP]\d$/, '');
 
 /** Up to `count` different matchups for a game. A player is in one at most, and at most one is between teams only. */
-export function makeMatchups(kinds: MatchupKind[], input: MatchupInput, seed: number, count: number, used: Set<string>): BetDraft[] {
+export function makeMatchups(kinds: MatchupKind[], input: MatchupInput, seed: number, count: number, used: Set<string>, shortfall: Shortfall = {}): BetDraft[] {
   const chosen: BetDraft[] = [];
   const taken = new Set(used);
   const families = new Set<string>();
@@ -163,7 +183,7 @@ export function makeMatchups(kinds: MatchupKind[], input: MatchupInput, seed: nu
     if (chosen.length === count) break;
     if (families.has(familyOf(kind)) || (isTeamOnly(kind) && teamsOnly > 0)) continue;
     const options = [[input.home, input.away], [input.away, input.home]]
-      .flatMap(([a, b]) => contenders(a, kind.first).flatMap((first) => contenders(b, kind.second).map((second) => balance(kind, first, second))))
+      .flatMap(([a, b]) => contenders(a, kind.first, shortfall).flatMap((first) => contenders(b, kind.second, shortfall).map((second) => balance(kind, first, second))))
       .filter((m): m is Matchup => m !== null && ![m.first.playerId, m.second.playerId].some((id) => id && taken.has(id)))
       // The best known players first; a head start costs a little
       .sort((x, y) => y.first.fame + y.second.fame - 2 * y.headStart - (x.first.fame + x.second.fame - 2 * x.headStart) || x.first.participant.subject_id.localeCompare(y.first.participant.subject_id));

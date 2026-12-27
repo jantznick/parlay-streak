@@ -5,7 +5,7 @@
 import { flattenDrives } from '@shared/config/sports/football';
 import type { SportConfig } from '@shared/types/sports';
 import { ApiSportsService } from '../apiSports.service';
-import { getSportConfig } from '../betResolution.service';
+import { configKey, getSportConfig } from '../betResolution.service';
 import { mapEspnStatus } from '../espnStatus';
 import type { FinishedGame, RecentTeam, RosterPlayer, SportsDataSource } from './types';
 
@@ -19,11 +19,19 @@ interface RecentNumbers {
   fame?: (stats: Record<string, string>) => number;
 }
 
+const COLLEGE: RecentNumbers = {
+  players: ['points', 'rebounds', 'assists', 'three_pointers_made', 'steals', 'blocks', 'free_throws_made'],
+  // With the points: the men's halves are not in the list of periods
+  teams: ['points', 'assists', 'three_pointers_made', 'steals', 'blocks', 'free_throws_made'],
+};
+
 const RECENT: Record<string, RecentNumbers> = {
   basketball: {
     players: ['points', 'rebounds', 'assists', 'three_pointers_made', 'steals', 'blocks', 'free_throws_made'],
     teams: ['rebounds', 'assists', 'three_pointers_made', 'steals', 'blocks', 'turnovers', 'free_throws_made'],
   },
+  'mens-college-basketball': COLLEGE,
+  'womens-college-basketball': COLLEGE,
   hockey: {
     players: ['shots', 'hits', 'blocked_shots', 'takeaways', 'faceoffs_won'],
     teams: ['shots', 'hits', 'blocked_shots', 'takeaways', 'faceoffs_won', 'saves'],
@@ -55,7 +63,7 @@ export class EspnSource extends ApiSportsService implements SportsDataSource {
   }
 
   async getFinishedGame(sport: string, league: string, gameId: string): Promise<FinishedGame | null> {
-    return toFinishedGame(await this.getGameData(sport, league, gameId), sport);
+    return toFinishedGame(await this.getGameData(sport, league, gameId), sport, league);
   }
 
   async getRosterPlayers(sport: string, league: string, teamId: string): Promise<RosterPlayer[]> {
@@ -64,9 +72,10 @@ export class EspnSource extends ApiSportsService implements SportsDataSource {
   }
 }
 
-export function toFinishedGame(data: any, sport = 'basketball'): FinishedGame | null {
-  const config = getSportConfig(sport);
-  const wanted = RECENT[sport.toLowerCase()];
+export function toFinishedGame(data: any, sport = 'basketball', league?: string): FinishedGame | null {
+  const key = configKey(sport, league).toLowerCase();
+  const config = getSportConfig(key);
+  const wanted = RECENT[key];
   const id = String(data?.header?.id ?? '');
   const competition = data?.header?.competitions?.find((c: any) => String(c.id) === id);
   if (!id || mapEspnStatus(competition?.status?.type) !== 'completed') return null;

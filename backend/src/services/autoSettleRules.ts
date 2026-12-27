@@ -2,14 +2,14 @@
  * Rules for settling bets without a person: which bets qualify, and whether a
  * game's result is certain enough to use. Pure functions, no database or network.
  *
- * Covers NBA, NHL and NFL games and every comparison and over/under bet the admin page can make: teams and
+ * Covers NBA, NHL, NFL and college basketball games and every comparison and over/under bet the admin page can make: teams and
  * players, with or without a spread, for the full game, a quarter, a half or overtime.
  * Event bets and other leagues stay with the admin.
  */
 import type { Participant } from '@shared/types/bets';
 import type { SportConfig } from '@shared/types/sports';
 import type { BetConfig } from '../interfaces';
-import { getSportConfig } from './betResolution.service';
+import { configKey, getSportConfig } from './betResolution.service';
 import { mapEspnStatus, type GameStatus } from './espnStatus';
 
 /** The leagues whose games are settled automatically */
@@ -17,6 +17,8 @@ export const AUTO_SETTLE_LEAGUES = [
   { sport: 'BASKETBALL', league: 'nba' },
   { sport: 'HOCKEY', league: 'nhl' },
   { sport: 'FOOTBALL', league: 'nfl' },
+  { sport: 'BASKETBALL', league: 'mens-college-basketball' },
+  { sport: 'BASKETBALL', league: 'womens-college-basketball' },
 ];
 
 const MINUTE = 60 * 1000;
@@ -53,6 +55,9 @@ export function leagueOf(game: Pick<SettleGame, 'sport' | 'metadata'>) {
   const names = [saved?.id, saved?.slug, saved?.abbreviation].map((value) => String(value ?? '').toLowerCase());
   return AUTO_SETTLE_LEAGUES.find(({ sport, league }) => game.sport?.toUpperCase() === sport && names.includes(league)) ?? null;
 }
+
+/** Which sport's rules a game is read by */
+export const rulesOf = (game: Pick<SettleGame, 'sport' | 'metadata'>): string => configKey(game.sport, leagueOf(game)?.league);
 
 export const isAutoSettleGame = (game: Pick<SettleGame, 'sport' | 'metadata'>): boolean => leagueOf(game) !== null;
 
@@ -138,7 +143,7 @@ function lastPeriodOf(config: BetConfig, { lastPeriods }: SportConfig): number |
  * are certain. When in doubt the answer is no, and the bet is settled after the game like any other.
  */
 export function canSettleDuringGame(config: BetConfig, gameData: any, game: SettleGame, now: Date): boolean {
-  const sport = getSportConfig(game.sport);
+  const sport = getSportConfig(rulesOf(game));
   const period = lastPeriodOf(config, sport);
   const competition = findCompetition(gameData);
   const plays = gameData?.plays;
@@ -162,7 +167,7 @@ export function canSettleDuringGame(config: BetConfig, gameData: any, game: Sett
   // Someone who has not been on the court yet may still not play at all, and then the bet is void
   const onCourt = sport.box.players(gameData).filter((p) => (p.minutes ?? 0) > 0).map((p) => p.id);
   if (participantsOf(config).some((p) => p.subject_type === 'PLAYER' && !onCourt.includes(String(p.subject_id)))) return false;
-  return checkBet(config, gameData, game.sport).kind === 'ok';
+  return checkBet(config, gameData, rulesOf(game)).kind === 'ok';
 }
 
 const findSide = (competition: any, side: 'home' | 'away') =>
@@ -246,7 +251,7 @@ export function assessGame(gameData: any, game: SettleGame, now: Date): GameAsse
 
   const homeScore = parseScore(home.score);
   const awayScore = parseScore(away.score);
-  const { canEndWithoutScore, canTie, minPeriods } = getSportConfig(game.sport);
+  const { canEndWithoutScore, canTie, minPeriods } = getSportConfig(rulesOf(game));
   if (homeScore === null || awayScore === null || (!canEndWithoutScore && (homeScore === 0 || awayScore === 0))) {
     return { kind: 'uncertain', reason: 'The final score is missing.' };
   }

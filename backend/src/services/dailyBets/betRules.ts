@@ -7,7 +7,7 @@
  */
 import type { ComparisonConfig, Participant, ThresholdConfig, TimePeriod } from '@shared/types/bets';
 import type { FinishedGame, RecentPlayer, RosterPlayer } from '../sportsData';
-import { makeMatchups, type MatchupKind } from './matchups';
+import { makeMatchups, type MatchupKind, type Shortfall } from './matchups';
 import { NBA } from './nba';
 
 export const BETS_PER_GAME = 6;
@@ -48,6 +48,8 @@ export interface TeamInfo {
   name: string;
   /** "Celtics" */
   short: string;
+  /** `short` is the school, "Duke": many college teams share a nickname */
+  isPlace?: boolean;
 }
 
 export interface GameInput {
@@ -76,11 +78,18 @@ export interface LeagueRules {
   /** Makes it about as large as an NBA player's points */
   famePerMetric: number;
   matchups: MatchupKind[];
+  shortfall?: Shortfall;
   /** Simple questions about one player */
   simple: Record<string, { minAverage: number; ask: (who: string, n: number, rival: string) => string }>;
   /** Which of these the easier question is about, best first */
   easier: string[];
   /** For a game with too few good matchups */
+  /** Only a player who was in the team's last game: for a league without a list of injuries */
+  lastGameOnly?: boolean;
+  /** Which games get picks. Without it, all of them. */
+  isWanted?: (game: { rankedTeams: number }) => boolean;
+  /** Teams are called by their school */
+  bySchool?: boolean;
   fillers: { duel?: { metric: string; ask: (a: string, b: string) => string }; teamPoints?: boolean; players: string[] };
 }
 
@@ -192,11 +201,11 @@ export class RecentForm {
 
   /**
    * The players a bet can be about: on the team now, no injury listed, a regular part of the team, and
-   * seen in one of its last two games. Best known first.
+   * seen in one of its last two games (or the very last one, see lastGameOnly). Best known first.
    */
   players(side: 'home' | 'away', teamId: string, roster: RosterPlayer[]): PlayerForm[] {
     const teamGames = this.gamesOf(teamId);
-    const lastTwo = teamGames.slice(0, 2);
+    const latest = teamGames.slice(0, this.rules.lastGameOnly ? 1 : 2);
     return roster
       .filter((player) => player.available)
       .map((player) => {
@@ -208,7 +217,7 @@ export class RecentForm {
         (player) =>
           player.games.length >= MIN_GAMES &&
           average(player.games.map((g) => g.minutes)) >= this.rules.minMinutes &&
-          lastTwo.some((game) => game.players.some((p) => p.id === player.id && p.teamId === teamId))
+          latest.some((game) => game.players.some((p) => p.id === player.id && p.teamId === teamId))
       )
       .sort((a, b) => b.fame - a.fame || a.id.localeCompare(b.id));
   }
@@ -370,9 +379,9 @@ export function makeBets(game: GameInput, form: RecentForm): BetDraft[] {
     players.some((p) => add(playerBet(game, rules, p, stat, level)));
   const by = (stat: string) => free().sort((a, b) => average(b.games.map((g) => g.numbers[stat])) - average(a.games.map((g) => g.numbers[stat])));
 
-  add(winnerBet(game, form));
+  if (!rules.bySchool) add(winnerBet(game, form));
   const side = (key: 'home' | 'away') => ({ info: game[key], games: form.gamesOf(game[key].id), players: all.filter((p) => p.side === key) });
-  makeMatchups(rules.matchups, { home: side('home'), away: side('away') }, variant, MATCHUPS, used).forEach(add);
+  makeMatchups(rules.matchups, { home: side('home'), away: side('away') }, variant, MATCHUPS, used, rules.shortfall).forEach(add);
   // An easier one for whoever is new here
   const from = (list: string[], turn: number) => [...list.slice(turn % list.length), ...list.slice(0, turn % list.length)];
   from(rules.easier, variant >>> 4).some((stat) => addFirst(by(stat), stat, 'easier'));

@@ -4,7 +4,7 @@ import { requireAdmin } from '../../middleware/admin';
 import { requireFeature } from '../../middleware/featureFlags';
 import { PrismaClient } from '@prisma/client';
 import { logger } from '../../utils/logger';
-import { resolveBet, getSportConfig } from '../../services/betResolution.service';
+import { configKey, resolveBet, getSportConfig } from '../../services/betResolution.service';
 import { findHandResultProblem, handResultsFor, settleBet, settleByHand, voidBet, type HandResult } from '../../services/betSettlement.service';
 import { correctResult } from '../../services/betCorrection.service';
 import { applySettledResults } from '../../services/streak.service';
@@ -460,7 +460,7 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
     // Get sport config dynamically based on sport
     let sportConfig;
     try {
-      sportConfig = getSportConfig(sport);
+      sportConfig = getSportConfig(configKey(sport, leagueId));
     } catch (error: any) {
       logger.error('Sport config not found', { sport, error: error.message });
       return res.status(400).json({
@@ -475,7 +475,7 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
     // Resolve the bet
     const betConfig = bet.config as unknown as BetConfig;
     if (isAutoSettleGame(bet.game) && isAutoSettleBet(betConfig)) {
-      const check = checkBet(betConfig, gameData, sport);
+      const check = checkBet(betConfig, gameData, configKey(sport, leagueId));
       if (check.kind === 'void') {
         const voided = await voidBet(prisma, betId, check.reason, new Date());
         if (!voided) {

@@ -36,6 +36,8 @@ export const NFL: LeagueRules = {
   fameMetric: 'fame',
   famePerMetric: 1,
   matchups: MATCHUPS,
+  // In 321 games of two seasons these came out lower than the ten games before; carries, kicks and team numbers did not
+  shortfall: { receptions: 0.13, receiving_yards: 0.08, completions: 0.06, tackles: 0.06 },
   simple: {
     receptions: { minAverage: 3.5, ask: (who, n, rival) => `Will ${who} make ${n} or more catches against the ${rival}?` },
     rushing_yards: { minAverage: 40, ask: (who, n, rival) => `Will ${who} run for ${n} or more yards against the ${rival}?` },
