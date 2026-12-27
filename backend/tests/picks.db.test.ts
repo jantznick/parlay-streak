@@ -1,6 +1,7 @@
 /** Making picks, parlays and accounts through the real server, against a throwaway Postgres. Skipped without TEST_DATABASE_URL. */
 import test, { after, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac } from 'crypto';
 import type { AddressInfo } from 'net';
 import { PrismaClient } from '@prisma/client';
 
@@ -15,10 +16,10 @@ let close = () => {};
 /** One signed-in player, with a cookie jar of one */
 class Player {
   cookie = '';
-  async call(method: string, path: string, body?: object) {
+  async call(method: string, path: string, body?: object, more: Record<string, string> = {}) {
     const res = await fetch(base + path, {
       method,
-      headers: { 'Content-Type': 'application/json', ...(this.cookie ? { cookie: this.cookie } : {}) },
+      headers: { 'Content-Type': 'application/json', ...(this.cookie ? { cookie: this.cookie } : {}), ...more },
       body: body && JSON.stringify(body),
     });
     this.cookie = res.headers.get('set-cookie')?.split(';')[0] ?? this.cookie;
@@ -135,6 +136,24 @@ test('email addresses work in any case', options, async () => {
   const boss = new Player();
   await boss.call('POST', '/api/auth/login', { email: 'boss@Example.com', password: PASSWORD });
   assert.equal((await boss.call('GET', '/api/auth/me')).data.user.isAdmin, true);
+});
+
+test('the house login confirms only the address it was used with', options, async () => {
+  const token = (email: string) => {
+    const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const body = `${part({ alg: 'HS256' })}.${part({ iss: 'https://login.test/', aud: 'app', exp: Date.now() / 1000 + 60, email })}`;
+    return `${body}.${createHmac('sha256', 'house').update(body).digest('base64url')}`;
+  };
+  await prisma.user.updateMany({ data: { emailVerified: false } });
+  const seen = async (headers: Record<string, string>) => (await player.call('GET', '/api/auth/me', undefined, headers)).data.user.emailVerified;
+
+  assert.equal(await seen({ 'x-authentik-jwt': token('tester@example.com') }), false); // not switched on
+  Object.assign(process.env, { HOUSE_LOGIN_ISSUER: 'https://login.test/', HOUSE_LOGIN_AUDIENCE: 'app', HOUSE_LOGIN_SECRET: 'house' });
+  assert.equal(await seen({ 'x-authentik-email': 'tester@example.com' }), false);
+  assert.equal(await seen({ 'x-authentik-jwt': token('boss@example.com') }), false);
+  assert.equal((await select(0)).code, 'EMAIL_NOT_VERIFIED');
+  assert.equal(await seen({ 'x-authentik-jwt': token('Tester@example.com') }), true);
+  assert.equal((await select(0)).status, 200);
 });
 
 test('nobody is signed in as admin without a password', options, async () => {
