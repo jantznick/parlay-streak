@@ -2,22 +2,24 @@
  * Rules for settling bets without a person: which bets qualify, and whether a
  * game's result is certain enough to use. Pure functions, no database or network.
  *
- * Covers NBA games and every comparison and over/under bet the admin page can make: teams and
+ * Covers NBA and NHL games and every comparison and over/under bet the admin page can make: teams and
  * players, with or without a spread, for the full game, a quarter, a half or overtime.
  * Event bets and other leagues stay with the admin.
  */
-import { boxScoreAddsUp, getBoxScorePlayers } from '@shared/config/sports/basketball';
 import type { Participant } from '@shared/types/bets';
+import type { SportConfig } from '@shared/types/sports';
 import type { BetConfig } from '../interfaces';
+import { getSportConfig } from './betResolution.service';
 import { mapEspnStatus, type GameStatus } from './espnStatus';
 
-export const AUTO_SETTLE_SPORT = 'BASKETBALL';
-export const AUTO_SETTLE_LEAGUE = 'nba';
+/** The leagues whose games are settled automatically */
+export const AUTO_SETTLE_LEAGUES = [
+  { sport: 'BASKETBALL', league: 'nba' },
+  { sport: 'HOCKEY', league: 'nhl' },
+];
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
-/** ESPN's number for the "End Period" play */
-const END_PERIOD = '412';
 
 /** Wait this long after the last play, so a last-second review can still change the score. */
 export const SETTLE_DELAY_MS = 10 * MINUTE;
@@ -44,15 +46,14 @@ export type GameAssessment =
   | { kind: 'void'; status: 'postponed' | 'canceled'; reason: string }
   | { kind: 'uncertain'; reason: string };
 
-export function isAutoSettleGame(game: Pick<SettleGame, 'sport' | 'metadata'>): boolean {
-  const league = game.metadata?.league;
-  return (
-    game.sport?.toUpperCase() === AUTO_SETTLE_SPORT &&
-    [league?.id, league?.slug, league?.abbreviation].some(
-      (value) => String(value ?? '').toLowerCase() === AUTO_SETTLE_LEAGUE
-    )
-  );
+/** Which of these leagues a saved game belongs to, or null */
+export function leagueOf(game: Pick<SettleGame, 'sport' | 'metadata'>) {
+  const saved = game.metadata?.league;
+  const names = [saved?.id, saved?.slug, saved?.abbreviation].map((value) => String(value ?? '').toLowerCase());
+  return AUTO_SETTLE_LEAGUES.find(({ sport, league }) => game.sport?.toUpperCase() === sport && names.includes(league)) ?? null;
 }
+
+export const isAutoSettleGame = (game: Pick<SettleGame, 'sport' | 'metadata'>): boolean => leagueOf(game) !== null;
 
 /** The kinds of bets that are settled automatically. Whether this one can be is up to checkBet. */
 export function isAutoSettleBet(config: BetConfig | null | undefined): boolean {
@@ -63,9 +64,10 @@ function participantsOf(config: BetConfig): Participant[] {
   return config.type === 'COMPARISON' ? [config.participant_1, config.participant_2] : [config.participant];
 }
 
-/** Team points come from the scoreboard, everything else from the box score and the play-by-play. */
-export function needsBoxScore(config: BetConfig): boolean {
-  return participantsOf(config).some((p) => p?.subject_type !== 'TEAM' || p?.metric !== 'points');
+/** A team's score comes from the scoreboard, everything else from the box score and the play-by-play. */
+export function needsBoxScore(config: BetConfig, sport = 'BASKETBALL'): boolean {
+  const { scoreMetric } = getSportConfig(sport);
+  return participantsOf(config).some((p) => p?.subject_type !== 'TEAM' || p?.metric !== scoreMetric);
 }
 
 export type BetCheck = { kind: 'ok' } | { kind: 'void'; reason: string } | { kind: 'problem'; reason: string };
@@ -73,7 +75,7 @@ export type BetCheck = { kind: 'ok' } | { kind: 'void'; reason: string } | { kin
 const problem = (reason: string): BetCheck => ({ kind: 'problem', reason });
 
 /** Whether a bet can be settled from a finished game: yes, no with the reason, or it has to be voided. */
-export function checkBet(config: BetConfig, gameData: any): BetCheck {
+export function checkBet(config: BetConfig, gameData: any, sport = 'BASKETBALL'): BetCheck {
   if (config.type === 'COMPARISON') {
     const { participant_1: first, participant_2: second, spread, operator } = config;
     if (operator !== 'GREATER_THAN') return problem('This kind of comparison is not settled automatically.');
@@ -90,11 +92,11 @@ export function checkBet(config: BetConfig, gameData: any): BetCheck {
     return problem('This kind of pick is not settled automatically.');
   }
 
-  const checks = participantsOf(config).map((participant) => checkParticipant(participant, gameData));
+  const checks = participantsOf(config).map((participant) => checkParticipant(participant, gameData, getSportConfig(sport)));
   return checks.find((c) => c.kind === 'problem') ?? checks.find((c) => c.kind === 'void') ?? { kind: 'ok' };
 }
 
-function checkParticipant(participant: Participant, gameData: any): BetCheck {
+function checkParticipant(participant: Participant, gameData: any, { box, scoreMetric }: SportConfig): BetCheck {
   const competitors = findCompetition(gameData)?.competitors || [];
   const id = String(participant?.subject_id);
   const name = participant?.subject_name || 'The player';
@@ -105,19 +107,16 @@ function checkParticipant(participant: Participant, gameData: any): BetCheck {
     return problem('The pick is not about a team or a player.');
   }
 
-  const isScore = participant.subject_type === 'TEAM' && participant.metric === 'points';
-  if (!isScore && !boxScoreAddsUp(gameData, participant.metric)) {
+  const isScore = participant.subject_type === 'TEAM' && participant.metric === scoreMetric;
+  if (!isScore && !box.addsUp(gameData, participant.metric)) {
     return problem("The box score is missing, or the players' numbers do not add up to the team's.");
   }
 
   if (participant.subject_type === 'PLAYER') {
-    const player = getBoxScorePlayers(gameData).find((p) => p.id === id);
-    if (!player) return problem(`${name} is not listed in this game.`);
-    const hasStats = Object.keys(player.stats).length > 0;
-    if (player.didNotPlay && !hasStats) return { kind: 'void', reason: `${name} did not play.` };
-    // "--" minutes: ESPN lists the player with zeros and does not say whether he played.
-    if (player.didNotPlay || !/^\d+$/.test(player.stats.minutes ?? '')) {
-      return problem(`It is not clear whether ${name} played.`);
+    switch (box.participation(gameData, id)) {
+      case 'unlisted': return problem(`${name} is not listed in this game.`);
+      case 'out': return { kind: 'void', reason: `${name} did not play.` };
+      case 'unclear': return problem(`It is not clear whether ${name} played.`);
     }
   }
 
@@ -127,9 +126,9 @@ function checkParticipant(participant: Participant, gameData: any): BetCheck {
   return { kind: 'ok' };
 }
 
-/** The last period a bet needs, or null when it needs the whole game. ESPN counts the 2nd half and overtime with the game. */
-function lastPeriodOf(config: BetConfig): number | null {
-  const periods = participantsOf(config).map((p) => ({ Q1: 1, Q2: 2, H1: 2, Q3: 3, Q4: 4 } as Record<string, number>)[p?.time_period]);
+/** The last period a bet needs, or null when it needs the whole game. */
+function lastPeriodOf(config: BetConfig, { lastPeriods }: SportConfig): number | null {
+  const periods = participantsOf(config).map((p) => lastPeriods[p?.time_period] ?? 0);
   return periods.every(Boolean) ? Math.max(...periods) : null;
 }
 
@@ -138,14 +137,15 @@ function lastPeriodOf(config: BetConfig): number | null {
  * are certain. When in doubt the answer is no, and the bet is settled after the game like any other.
  */
 export function canSettleDuringGame(config: BetConfig, gameData: any, game: SettleGame, now: Date): boolean {
-  const period = lastPeriodOf(config);
+  const sport = getSportConfig(game.sport);
+  const period = lastPeriodOf(config, sport);
   const competition = findCompetition(gameData);
   const plays = gameData?.plays;
   if (!period || !competition || !Array.isArray(plays)) return false;
   if (String(gameData.header.id) !== String(game.externalId) || !hasSavedTeams(competition, game)) return false;
   if (competition.status?.type?.state !== 'in') return false; // Being played: not suspended
 
-  const end = plays.find((play: any) => String(play.type?.id) === END_PERIOD && play.period?.number === period);
+  const end = plays.find((play: any) => String(play.type?.id) === sport.endPeriodPlay && play.period?.number === period);
   const endedAt = parseDate(end?.wallclock);
   if (!endedAt) return false;
   // Until the next period starts a review can still change this one
@@ -159,9 +159,9 @@ export function canSettleDuringGame(config: BetConfig, gameData: any, game: Sett
   }
 
   // Someone who has not been on the court yet may still not play at all, and then the bet is void
-  const onCourt = getBoxScorePlayers(gameData).filter((p) => Number(p.stats.minutes) > 0).map((p) => p.id);
+  const onCourt = sport.box.players(gameData).filter((p) => (p.minutes ?? 0) > 0).map((p) => p.id);
   if (participantsOf(config).some((p) => p.subject_type === 'PLAYER' && !onCourt.includes(String(p.subject_id)))) return false;
-  return checkBet(config, gameData).kind === 'ok';
+  return checkBet(config, gameData, game.sport).kind === 'ok';
 }
 
 const findSide = (competition: any, side: 'home' | 'away') =>
@@ -245,11 +245,12 @@ export function assessGame(gameData: any, game: SettleGame, now: Date): GameAsse
 
   const homeScore = parseScore(home.score);
   const awayScore = parseScore(away.score);
-  if (!homeScore || !awayScore) {
+  const { canEndWithoutScore, minPeriods } = getSportConfig(game.sport);
+  if (homeScore === null || awayScore === null || (!canEndWithoutScore && (homeScore === 0 || awayScore === 0))) {
     return { kind: 'uncertain', reason: 'The final score is missing.' };
   }
   if (homeScore === awayScore) {
-    return { kind: 'uncertain', reason: `Final score is a ${homeScore}-${awayScore} tie, which an NBA game cannot end in.` };
+    return { kind: 'uncertain', reason: `Final score is a ${homeScore}-${awayScore} tie, which a game in this league cannot end in.` };
   }
   if (home.winner !== homeScore > awayScore || away.winner !== awayScore > homeScore) {
     return { kind: 'uncertain', reason: 'The listed winner does not match the final score.' };
@@ -257,8 +258,8 @@ export function assessGame(gameData: any, game: SettleGame, now: Date): GameAsse
   for (const [team, score] of [[home, homeScore], [away, awayScore]] as const) {
     const periods = (team.linescores || []).map((line: any) => parseScore(line.displayValue));
     const total = periods.reduce((sum: number, points: number | null) => sum + (points ?? NaN), 0);
-    if (periods.length < 4 || total !== score) {
-      return { kind: 'uncertain', reason: 'The quarter scores do not add up to the final score.' };
+    if (periods.length < minPeriods || total !== score) {
+      return { kind: 'uncertain', reason: 'The period scores do not add up to the final score.' };
     }
   }
 

@@ -61,11 +61,11 @@ test('every statistic is read from the box score, and its quarters add up to it'
   assert.equal(rebounds.reduce((sum, value) => sum + value, 0), stat(participant('TEAM', CELTICS, 'rebounds')));
 });
 
-test('a bet on a player who did not play is void; an unknown player is left for a person', () => {
+test('a bet on a player who did not play is void, also when he is not even listed', () => {
   assert.equal(settle(line(participant('PLAYER', HORFORD), 5.5)), 'void');
   assert.equal(settle(versus(participant('PLAYER', TATUM), participant('PLAYER', HORFORD))), 'void');
-  assert.equal(settle(line(participant('PLAYER', '999'), 5.5)), 'problem');
-  assert.equal(settle(versus(participant('PLAYER', '999'), participant('PLAYER', HORFORD))), 'problem');
+  assert.equal(settle(line(participant('PLAYER', '999'), 5.5)), 'void');
+  assert.equal(settle(versus(participant('PLAYER', '999'), participant('PLAYER', HORFORD))), 'void');
 });
 
 test('"--" minutes do not say whether a player played', () => {

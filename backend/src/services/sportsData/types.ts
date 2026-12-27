@@ -7,9 +7,10 @@ import type { ApiSportsGame } from '../../interfaces';
 
 export interface RecentTeam {
   id: string;
-  points: number;
-  /** Points per quarter, overtime periods after the 4th */
-  quarters: number[];
+  /** The final score: points, or goals */
+  score: number;
+  /** The score per quarter or period, overtime after the last */
+  periods: number[];
   /** The team's other numbers, per metric and period. A number that does not add up is left out. */
   counts: Record<string, Partial<Record<TimePeriod, number>>>;
 }
@@ -19,13 +20,8 @@ export interface RecentPlayer {
   name: string;
   teamId: string;
   minutes: number;
-  points: number;
-  rebounds: number;
-  assists: number;
-  threes: number;
-  steals: number;
-  blocks: number;
-  freeThrows: number;
+  /** Per metric, named as in shared/config/sports */
+  numbers: Record<string, number>;
 }
 
 /** A finished game in our own shape. Players who did not play are left out. */

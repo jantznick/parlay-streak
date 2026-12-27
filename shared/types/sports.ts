@@ -30,6 +30,31 @@ export interface BetEndPointKey {
   };
 }
 
+/** One line of a box score */
+export interface BoxPlayer {
+  id: string;
+  name: string;
+  teamId: string;
+  /** ESPN's name for the table: "forwards", "goalies" */
+  group: string;
+  didNotPlay: boolean;
+  stats: Record<string, string>;
+  minutes: number | null;
+}
+
+export type StatReader = (gameData: any, subjectId: string, subjectType: 'TEAM' | 'PLAYER', period?: TimePeriod) => number | null;
+
+/** Reads a sport's numbers from a game summary (shared/config/sports/boxScore.ts) */
+export interface BoxReader {
+  players: (gameData: any) => BoxPlayer[];
+  getStat: (metric: string) => StatReader;
+  /** Whether the players' numbers add up to the team's. When not, the box score is still being changed. */
+  addsUp: (gameData: any, metric: string) => boolean;
+  /** 'out': did not play. 'unlisted': not in this game's list, and it is not known why. */
+  participation: (gameData: any, playerId: string) => 'played' | 'out' | 'unclear' | 'unlisted';
+  endOf: (gameData: any, period: TimePeriod) => Date | undefined;
+}
+
 export interface SportConfig {
   sport_key: string;
   display_name: string;
@@ -40,6 +65,17 @@ export interface SportConfig {
     betEndPointKey?: BetEndPointKey;
   }>;
   metrics: SportMetric[];
+  box: BoxReader;
+  /** The metric of the scoreboard: points, or goals */
+  scoreMetric: string;
+  /** ESPN's number for the play that ends a period */
+  endPeriodPlay: string;
+  /** Picks on these are settled when that period is over; the others after the game */
+  lastPeriods: Partial<Record<TimePeriod, number>>;
+  /** A finished game has at least this many period scores */
+  minPeriods: number;
+  /** Whether a team can finish with a score of 0 */
+  canEndWithoutScore: boolean;
   /**
    * Get the resolution UTC time for a specific time period
    * This determines when a bet for that period was actually resolved

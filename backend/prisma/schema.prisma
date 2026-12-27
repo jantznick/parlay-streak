@@ -222,11 +222,12 @@ model AuthToken {
 // Finished games in our own shape (see services/sportsData), read once each and used to make the daily bets
 model RecentGame {
   externalId String   @id @map("external_id") @db.VarChar(255)
+  league     String   @default("nba") @db.VarChar(50)
   startTime  DateTime @map("start_time")
   data       Json     @db.JsonB
   createdAt  DateTime @default(now()) @map("created_at")
 
-  @@index([startTime])
+  @@index([league, startTime])
   @@map("recent_games")
 }
 

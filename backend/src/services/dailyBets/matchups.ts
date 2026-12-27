@@ -14,13 +14,10 @@ const EVEN_MARGIN = 0.08;
 /** Numbers smaller than this end in too many ties */
 const MIN_AVERAGE = 2;
 
-type Metric = 'points' | 'rebounds' | 'assists' | 'three_pointers_made' | 'steals' | 'blocks' | 'turnovers' | 'free_throws_made';
-type PlayerMetric = Exclude<Metric, 'turnovers'>;
+interface PlayerSide { who: 'player'; metric: string }
+interface TeamSide { who: 'team'; metric: string; period: TimePeriod }
 
-interface PlayerSide { who: 'player'; metric: PlayerMetric }
-interface TeamSide { who: 'team'; metric: Metric; period: TimePeriod }
-
-interface Kind {
+export interface MatchupKind {
   key: string;
   first: PlayerSide | TeamSide;
   /** Always the other team's, or one of its players */
@@ -29,52 +26,22 @@ interface Kind {
   ask: (a: string, b: string) => string;
 }
 
-const player = (metric: PlayerMetric): PlayerSide => ({ who: 'player', metric });
-const team = (metric: Metric, period: TimePeriod = 'FULL_GAME'): TeamSide => ({ who: 'team', metric, period });
-const QUARTERS = { Q1: '1st', Q2: '2nd', Q3: '3rd', Q4: '4th' } as const;
-
-const KINDS: Kind[] = [
-  { key: 'rebounds-threes', first: player('rebounds'), second: player('three_pointers_made'), ask: (a, b) => `Boards or bombs: more rebounds for ${a}, or more threes for ${b}?` },
-  { key: 'assists-rebounds', first: player('assists'), second: player('rebounds'), ask: (a, b) => `Dimes or boards: more assists for ${a}, or more rebounds for ${b}?` },
-  { key: 'free-throws-rebounds', first: player('free_throws_made'), second: player('rebounds'), ask: (a, b) => `Free throws or boards: does ${a} make more free throws than ${b} grabs rebounds?` },
-  { key: 'free-throws-assists', first: player('free_throws_made'), second: player('assists'), ask: (a, b) => `At the line or on the pass: more free throws for ${a}, or more assists for ${b}?` },
-  { key: 'assists-threes', first: player('assists'), second: player('three_pointers_made'), ask: (a, b) => `Pass or shoot: more assists for ${a}, or more threes for ${b}?` },
-  { key: 'blocks-threes', first: player('blocks'), second: player('three_pointers_made'), ask: (a, b) => `Swat or splash: more blocks for ${a}, or more threes for ${b}?` },
-  { key: 'assists-team-blocks', first: player('assists'), second: team('blocks'), ask: (a, b) => `One passer, a whole team of shot blockers: more assists for ${a}, or more blocks for ${b}?` },
-  { key: 'assists-team-steals', first: player('assists'), second: team('steals'), ask: (a, b) => `Sharing or stealing: more assists for ${a}, or more steals for all of ${b}?` },
-  { key: 'rebounds-team-threes', first: player('rebounds'), second: team('three_pointers_made'), ask: (a, b) => `One man's boards against a whole team's threes: ${a} or ${b}?` },
-  { key: 'rebounds-team-steals', first: player('rebounds'), second: team('steals'), ask: (a, b) => `Grab it or swipe it: more rebounds for ${a}, or more steals for all of ${b}?` },
-  { key: 'points-team-assists', first: player('points'), second: team('assists'), ask: (a, b) => `One man against teamwork: more points for ${a}, or more assists for all of ${b}?` },
-  { key: 'points-team-turnovers', first: player('points'), second: team('turnovers'), ask: (a, b) => `Buckets or butterfingers: more points for ${a}, or more turnovers for ${b}?` },
-  ...(Object.keys(QUARTERS) as Array<keyof typeof QUARTERS>).map((q): Kind => ({
-    key: `points-team-${q}`, first: player('points'), second: team('points', q),
-    ask: (a, b) => `One man, one quarter: does ${a} score more all game than ${b} do in the ${QUARTERS[q]} quarter?`,
-  })),
-  { key: 'team-turnovers-threes', first: team('turnovers'), second: team('three_pointers_made'), ask: (a, b) => `Oops or swish: more turnovers for ${a}, or more threes for ${b}?` },
-  { key: 'team-half-threes-steals', first: team('three_pointers_made', 'H1'), second: team('steals'), ask: (a, b) => `Quick hands or hot hands: more threes for ${a} by halftime, or more steals for ${b} all game?` },
-  { key: 'team-Q1-threes-blocks', first: team('three_pointers_made', 'Q1'), second: team('blocks'), ask: (a, b) => `Hot start or tall wall: more 1st quarter threes for ${a}, or more blocks for ${b} all game?` },
-  { key: 'team-Q1-points-assists', first: team('points', 'Q1'), second: team('assists'), ask: (a, b) => `Fast start or good sharing: more 1st quarter points for ${a}, or more assists for ${b} all game?` },
-];
-
-const PLAYER_FIELDS = {
-  points: 'points', rebounds: 'rebounds', assists: 'assists', three_pointers_made: 'threes',
-  steals: 'steals', blocks: 'blocks', free_throws_made: 'freeThrows',
-} as const;
+export const player = (metric: string): PlayerSide => ({ who: 'player', metric });
+export const team = (metric: string, period: TimePeriod = 'FULL_GAME'): TeamSide => ({ who: 'team', metric, period });
 
 /** What a team or player did in a finished game, or null if it is not known */
 export function numberIn(game: FinishedGame, participant: Pick<Participant, 'subject_type' | 'subject_id' | 'metric' | 'time_period'>): number | null {
   if (participant.subject_type === 'PLAYER') {
     const found = game.players.find((p) => p.id === participant.subject_id);
-    const field = PLAYER_FIELDS[participant.metric as PlayerMetric];
-    return participant.time_period === 'FULL_GAME' && found && field ? found[field] ?? null : null;
+    return participant.time_period === 'FULL_GAME' ? found?.numbers[participant.metric] ?? null : null;
   }
   const own = [game.home, game.away].find((t) => t.id === participant.subject_id);
   if (!own) return null;
-  if (participant.metric !== 'points') return own.counts?.[participant.metric]?.[participant.time_period] ?? null;
-  if (participant.time_period === 'FULL_GAME') return own.points;
-  if (participant.time_period === 'H1') return own.quarters[0] + own.quarters[1];
-  const quarter = ['Q1', 'Q2', 'Q3', 'Q4'].indexOf(participant.time_period);
-  return own.quarters[quarter] ?? null;
+  // Points and goals are the score, which is not among the counts
+  if (!['points', 'goals'].includes(participant.metric)) return own.counts[participant.metric]?.[participant.time_period] ?? null;
+  if (participant.time_period === 'FULL_GAME') return own.score;
+  if (participant.time_period === 'H1') return own.periods[0] + own.periods[1];
+  return own.periods[['1', '2', '3', '4'].indexOf(participant.time_period.slice(1))] ?? null;
 }
 
 interface Contender {
@@ -83,7 +50,7 @@ interface Contender {
   name: string;
   values: number[];
   average: number;
-  /** Points a game: the better known, the more fun. Teams count as nobody in particular. */
+  /** The better known, the more fun. Teams count as nobody in particular. */
   fame: number;
   playerId?: string;
 }
@@ -110,8 +77,8 @@ function contenders(side: MatchupInput['home'], wanted: PlayerSide | TeamSide): 
   return side.players.flatMap((form) =>
     make(
       { subject_type: 'PLAYER', subject_id: form.id, subject_name: form.name, metric: wanted.metric, time_period: 'FULL_GAME' },
-      form.games.map((g) => g[PLAYER_FIELDS[wanted.metric]]),
-      { name: form.name, fame: mean(form.games.map((g) => g.points)), playerId: form.id }
+      form.games.map((g) => g.numbers[wanted.metric]),
+      { name: form.name, fame: form.fame, playerId: form.id }
     )
   );
 }
@@ -127,10 +94,10 @@ function chanceAbove(first: number[], second: number[], line: number): number {
 
 const maxHeadStart = (average: number) => (average < 5 ? 1 : average < 15 ? 2 : 4);
 
-interface Matchup { kind: Kind; first: Contender; second: Contender; line: number; chance: number; headStart: number }
+interface Matchup { kind: MatchupKind; first: Contender; second: Contender; line: number; chance: number; headStart: number }
 
 /** The smallest head start that makes it a coin flip. `line` is what the first side has to win by. */
-function balance(kind: Kind, first: Contender, second: Contender): Matchup | null {
+function balance(kind: MatchupKind, first: Contender, second: Contender): Matchup | null {
   const most = maxHeadStart(Math.min(first.average, second.average));
   let best: Matchup | null = null;
   for (let line = -most - 0.5; line <= most + 0.5; line++) {
@@ -182,17 +149,17 @@ function shuffled<T>(list: T[], seed: number): T[] {
   return result;
 }
 
-const isTeamOnly = (kind: Kind) => kind.first.who === 'team';
+const isTeamOnly = (kind: MatchupKind) => kind.first.who === 'team';
 /** "points-team-Q1" and "points-team-Q3" are too much alike for one game */
-const familyOf = (kind: Kind) => kind.key.replace(/-Q\d$/, '');
+const familyOf = (kind: MatchupKind) => kind.key.replace(/-[QP]\d$/, '');
 
 /** Up to `count` different matchups for a game. A player is in one at most, and at most one is between teams only. */
-export function makeMatchups(input: MatchupInput, seed: number, count: number, used: Set<string>): BetDraft[] {
+export function makeMatchups(kinds: MatchupKind[], input: MatchupInput, seed: number, count: number, used: Set<string>): BetDraft[] {
   const chosen: BetDraft[] = [];
   const taken = new Set(used);
   const families = new Set<string>();
   let teamsOnly = 0;
-  for (const kind of shuffled(KINDS, seed)) {
+  for (const kind of shuffled(kinds, seed)) {
     if (chosen.length === count) break;
     if (families.has(familyOf(kind)) || (isTeamOnly(kind) && teamsOnly > 0)) continue;
     const options = [[input.home, input.away], [input.away, input.home]]

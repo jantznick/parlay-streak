@@ -146,7 +146,7 @@ test('a doubtful result is left unsettled with the reason', options, async () =>
   const saved = await readBet(bet.id);
   assert.equal(saved.outcome, 'pending');
   assert.equal(saved.needsAdminResolution, true);
-  assert.match(saved.adminResolutionNotes || '', /quarter/i);
+  assert.match(saved.adminResolutionNotes || '', /period scores/);
   assert.equal(saved.selections[0].outcome, null);
 });
 
@@ -293,6 +293,25 @@ test('totals that do not add up after the game leave a settled quarter alone', o
   assert.equal(await checkEarlyResults(prisma, sourceOf(broken), hoursAfterStart(data, 6)), 0);
   assert.equal((await readBet(bet.id)).needsAdminResolution, false);
   assert.equal((await readBet(bet.id)).outcome, settled.outcome);
+});
+
+test('an NHL game is asked for as hockey and settled the same way', options, async () => {
+  const data = fixture('nhl-shootout');
+  const saved = gameFor(data);
+  const game = await prisma.game.create({
+    data: { ...saved, sport: 'HOCKEY', metadata: { ...saved.metadata, league: { id: 'nhl' } }, status: 'scheduled' } as any,
+  });
+  const [home, away] = (['home', 'away'] as const).map((side) => String(competitor(data, side).team.id));
+  const winner = await addBet(game.id, versus(participant('TEAM', home, 'goals'), participant('TEAM', away, 'goals')), []);
+  const hits = await addBet(game.id, versus(participant('TEAM', home, 'hits'), participant('TEAM', away, 'saves'), { direction: '+', value: 0.5 }), []);
+  const scratched = await addBet(game.id, line(participant('PLAYER', '1', 'shots'), 1.5), []);
+  const asked: string[] = [];
+  const source = { getGameData: async (sport: string, league: string) => { asked.push(`${sport} ${league}`); return data; } };
+  await runAutoSettle(prisma, source, hoursAfterStart(data, 6));
+  assert.deepEqual(asked, ['HOCKEY nhl']);
+  assert.equal((await readBet(winner.id)).outcome, competitor(data, 'home').winner ? 'win' : 'loss');
+  assert.ok(['win', 'loss'].includes((await readBet(hits.id)).outcome));
+  assert.equal((await readBet(scratched.id)).outcome, 'void');
 });
 
 test('a number corrected after settling is listed once and changes no result', options, async () => {

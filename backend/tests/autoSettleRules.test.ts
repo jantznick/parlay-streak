@@ -108,10 +108,10 @@ test('only team points do without the box score', () => {
   assert.equal(needsBoxScore(line(participant('PLAYER', '1'), 20)), true);
 });
 
-test('only NBA games qualify', () => {
+test('only NBA and NHL games qualify', () => {
   assert.equal(isAutoSettleGame({ sport: 'BASKETBALL', metadata: { league: { id: 'nba' } } }), true);
   assert.equal(isAutoSettleGame({ sport: 'BASKETBALL', metadata: { league: { id: 'wnba' } } }), false);
-  assert.equal(isAutoSettleGame({ sport: 'HOCKEY', metadata: { league: { id: 'nhl' } } }), false);
+  assert.equal(isAutoSettleGame({ sport: 'HOCKEY', metadata: { league: { id: 'nhl' } } }), true);
   assert.equal(isAutoSettleGame({ sport: 'BASKETBALL', metadata: null }), false);
 });
 
@@ -122,6 +122,20 @@ test('spots a bet that does not belong to the game', () => {
   assert.equal(checkBet(winnerBet(other), data).kind, 'problem');
   assert.equal(checkBet(overUnderBet(other, 'home', 100.5), data).kind, 'problem');
   assert.equal(checkBet({ ...overUnderBet(data, 'home', 1), threshold: 'abc' as any }, data).kind, 'problem');
+});
+
+test('a player who is not in a complete box score did not play; in an incomplete one it is not known', () => {
+  const data = fixture('final-overtime');
+  const absent = line(participant('PLAYER', '999999'), 10.5);
+  assert.equal(checkBet(absent, data).kind, 'void');
+  const { statistics: [table] } = data.boxscore.players[0];
+  const points = table.keys.indexOf('points');
+  const team = data.boxscore.teams[0].statistics.find((s: any) => s.name === 'points');
+  table.athletes = table.athletes.filter((a: any) => a.stats?.length).slice(0, 5);
+  const total = table.athletes.reduce((sum: number, a: any) => sum + Number(a.stats[points]), 0);
+  if (team) team.displayValue = String(total);
+  competitor(data, data.header.competitions[0].competitors.find((c: any) => c.team.id === data.boxscore.players[0].team.id).homeAway).score = String(total);
+  assert.deepEqual(checkBet(absent, data), { kind: 'problem', reason: '999999 is not listed in this game.' });
 });
 
 test('a missing number is an error, not a push', () => {

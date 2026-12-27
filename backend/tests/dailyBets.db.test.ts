@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { PrismaClient } from '@prisma/client';
 import { playersIn } from '../src/services/dailyBets/betRules';
 import { isRunDue, makeDailyBets } from '../src/services/dailyBets/dailyBets.service';
+import { NBA } from '../src/services/dailyBets/nba';
 import { getSampleGames } from '../src/services/dailyBets/samples.service';
 import { addDays, easternDay } from '../src/services/dailyBets/easternDay';
 import type { FinishedGame, RosterPlayer } from '../src/services/sportsData';
@@ -57,7 +58,7 @@ class FakeSource {
 }
 
 let source: FakeSource;
-const run = (now = NOW) => makeDailyBets(prisma, source, { now, requestGapMs: 0 });
+const run = (now = NOW) => makeDailyBets(prisma, source, { now, requestGapMs: 0, leagues: [NBA] });
 const betsOf = (externalId: string) => prisma.bet.findMany({ where: { game: { externalId } }, orderBy: { priority: 'asc' } });
 const pick = async (betId: string) => {
   const user = await prisma.user.findFirstOrThrow();
@@ -82,7 +83,7 @@ test('a run makes bets for every coming game, and a second run changes nothing a
   const first = await run();
   assert.equal(first.games, 3);
   assert.deepEqual(first.problems, []);
-  assert.equal(first.resultsThrough, '2026-12-25');
+  assert.equal(first.resultsThrough?.nba, '2026-12-25');
   const before = await prisma.bet.findMany({ orderBy: { id: 'asc' } });
   assert.equal(before.length, first.made);
   assert.ok(before.length >= 12);
@@ -126,7 +127,7 @@ test('new results move an unpicked line under a new id, and never a picked one',
   // Everybody suddenly scores twice as much
   await prisma.recentGame.deleteMany();
   await prisma.dailyBetsRun.deleteMany();
-  source.finished = source.finished.map((g) => ({ ...g, players: g.players.map((p) => ({ ...p, points: p.points * 2, rebounds: p.rebounds * 2, assists: p.assists * 2, threes: p.threes * 2 })) }));
+  source.finished = source.finished.map((g) => ({ ...g, players: g.players.map((p) => ({ ...p, numbers: Object.fromEntries(Object.entries(p.numbers).map(([k, v]) => [k, v * 2])) })) }));
 
   await run(later(1));
   const after = await betsOf('u1');

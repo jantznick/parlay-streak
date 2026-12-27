@@ -7,8 +7,8 @@
  * Limits: players who did not play that day are left out, because old injury lists are not kept.
  */
 import { PrismaClient } from '@prisma/client';
-import { RecentForm, makeBets, type BetDraft } from '../src/services/dailyBets/betRules';
-import { DAYS_BACK } from '../src/services/dailyBets/dailyBets.service';
+import { RecentForm, makeBets, type BetDraft, type LeagueRules } from '../src/services/dailyBets/betRules';
+import { DAYS_BACK, LEAGUES } from '../src/services/dailyBets/dailyBets.service';
 import { numberIn } from '../src/services/dailyBets/matchups';
 import type { FinishedGame } from '../src/services/sportsData';
 
@@ -23,8 +23,8 @@ function result({ config }: BetDraft, game: FinishedGame): number | null {
   return left === right ? null : left > right ? 1 : 0;
 }
 
-async function main() {
-  const games = (await prisma.recentGame.findMany({ orderBy: { startTime: 'asc' } })).map((r) => r.data as unknown as FinishedGame);
+async function check(rules: LeagueRules) {
+  const games = (await prisma.recentGame.findMany({ where: { league: rules.league }, orderBy: { startTime: 'asc' } })).map((r) => r.data as unknown as FinishedGame);
   const seen: Array<{ kind: string; level: string; favorite: number; won: number | null }> = [];
   let gamesUsed = 0;
   for (const game of games) {
@@ -34,7 +34,7 @@ async function main() {
     const roster = (id: string) => game.players.filter((p) => p.teamId === id).map((p) => ({ id: p.id, name: p.name, available: true }));
     const bets = makeBets(
       { externalId: game.id, home: team(game.home.id), away: team(game.away.id), rosters: { home: roster(game.home.id), away: roster(game.away.id) } },
-      new RecentForm(before)
+      new RecentForm(before, rules)
     );
     if (bets.length > 0) gamesUsed++;
     for (const bet of bets) {
@@ -55,9 +55,13 @@ async function main() {
       '(expected', `${pct(decided.reduce((sum, s) => sum + s.favorite, 0) / decided.length)}),`, list.length - decided.length, 'ties'
     );
   };
-  console.log(`${gamesUsed} games`);
+  console.log(`\n${rules.name}: ${gamesUsed} games`);
   for (const level of ['even', 'easier']) row(`All "${level}"`, seen.filter((s) => s.level === level));
   for (const kind of [...new Set(seen.map((s) => s.kind))].sort()) row(kind, seen.filter((s) => s.kind === kind));
+}
+
+async function main() {
+  for (const rules of LEAGUES) await check(rules);
 }
 
 main().finally(() => prisma.$disconnect());

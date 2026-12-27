@@ -2,6 +2,7 @@
  * Utility functions for formatting dates, times, and bet-related text
  */
 
+import { describeComparison, describeGoal, describeNumber } from '@shared/utils/betSides';
 import type { Game, Bet } from '../interfaces';
 
 /**
@@ -65,16 +66,9 @@ export function getTeamName(participant: any, game: Game): string {
 /** "Celtics" for the Boston Celtics, "Jackson" for Jaren Jackson Jr. */
 const lastName = (name: string): string => name.replace(/ (Jr\.?|Sr\.?|I{2,3}|IV|V)$/, '').split(' ').pop() || name;
 
-/** What a line counts, when it is not simply points: " rebounds", " points in Q1" */
-function statLabel(participant: any): string {
-  const period = participant?.time_period && participant.time_period !== 'FULL_GAME' ? ` in ${participant.time_period}` : '';
-  const metric = participant?.metric === 'three_pointers_made' ? 'threes' : participant?.metric?.replace(/_/g, ' ');
-  return metric ? ` ${metric}${period}` : period;
-}
-
 /** The game's final score only tells the result of full-game team points, not of a quarter or another statistic */
 const isFinalScore = (participant: any): boolean =>
-  participant?.subject_type === 'TEAM' && participant.metric === 'points' && participant.time_period === 'FULL_GAME';
+  participant?.subject_type === 'TEAM' && ['points', 'goals'].includes(participant.metric) && participant.time_period === 'FULL_GAME';
 
 /**
  * Formats resolved bet text for display
@@ -204,27 +198,12 @@ export function formatSelectionText(
     const p1 = compConfig.participant_1;
     const p2 = compConfig.participant_2;
     
-    let name1 = getTeamName(p1, game);
-    let name2 = getTeamName(p2, game);
+    const name1 = getTeamName(p1, game);
+    const name2 = getTeamName(p2, game);
     
     // Use short names for display
     const shortName1 = lastName(name1);
     const shortName2 = lastName(name2);
-    
-    // Handle spread
-    if (compConfig.spread) {
-      const spreadValue = compConfig.spread.value;
-      const spreadDir = compConfig.spread.direction;
-      if (side === 'participant_1') {
-        name1 = spreadDir === '+' ? `${shortName1} +${spreadValue}` : `${shortName1} -${spreadValue}`;
-      } else {
-        // The spread is on the first side, so the second side gets the opposite one
-        name2 = spreadDir === '+' ? `${shortName2} -${spreadValue}` : `${shortName2} +${spreadValue}`;
-      }
-    } else {
-      name1 = shortName1;
-      name2 = shortName2;
-    }
     
     // If a plain winner bet is resolved, show what actually happened with scores
     if (!compConfig.spread && isFinalScore(p1) && isFinalScore(p2) &&
@@ -262,9 +241,9 @@ export function formatSelectionText(
     }
     
     // Not resolved yet - show user's selection
-    return side === 'participant_1' ? `${name1} over ${name2}` : `${name2} over ${name1}`;
+    return describeComparison(compConfig, side, shortName1, shortName2);
   } else if (betType === 'THRESHOLD' && config) {
-    const threshold = config.threshold;
+    const goal = describeGoal(side, config.threshold).replace(/^(More|Fewer)/, (word) => word.toLowerCase());
     const participant = config.participant;
     let name = getTeamName(participant, game);
     const shortName = lastName(name);
@@ -273,10 +252,10 @@ export function formatSelectionText(
     if (outcome && outcome !== 'pending' && game.homeScore !== null && game.awayScore !== null && isFinalScore(participant)) {
       const pIsHome = game.metadata?.apiData?.teams?.home?.id === participant?.subject_id;
       const pScore = pIsHome ? game.homeScore : game.awayScore;
-      return `${shortName} ${side} ${threshold} (${pScore})`;
+      return `${shortName} ${goal} (${pScore})`;
     }
     
-    return `${shortName} ${side} ${threshold}${statLabel(participant)}`;
+    return `${shortName} ${goal} ${describeNumber(participant)}`;
   } else if (betType === 'EVENT' && config) {
     const event = config.event || 'Event';
     return side === 'yes' ? `${event} ✓` : `${event} ✗`;
