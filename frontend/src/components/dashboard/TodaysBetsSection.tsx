@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { BetSelectionGroup } from '../bets/BetSelectionGroup';
+import { BetHint } from '../bets/BetHint';
 import { useBets } from '../../context/BetsContext';
 import { api } from '../../services/api';
 import { getSportEmoji, getTodayDateString, getTimezoneOffset } from '../../utils/formatting';
@@ -196,6 +197,7 @@ export function TodaysBetsSection() {
                         </div>
                         <span className="text-sm text-slate-300">{bet.displayText}</span>
                       </div>
+                      <BetHint bet={bet} />
                       <BetSelectionGroup
                         bet={bet}
                         game={game}

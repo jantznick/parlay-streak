@@ -12,6 +12,13 @@ export interface Bet {
   displayTextOverride?: string;
   needsAdminResolution?: boolean;
   adminResolutionNotes?: string | null;
+  /** The recent numbers behind a daily bet */
+  hint?: string | null;
+  level?: string | null;
+  /** 'auto': made by the daily run and not edited */
+  source?: string;
+  /** Set when the bet takes no new picks */
+  closedReason?: string | null;
   metadata?: {
     /** Only sent to admins */
     settledByHand?: { result: string; reason: string; by: { id: string; username: string }; at: string };

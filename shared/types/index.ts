@@ -112,6 +112,7 @@ export interface LeaderboardEntry {
   value: number; // streak or points; for hot-hand, points per hour
   gained?: number; // hot-hand only: how much the streak grew in the last 24 hours
   isYou: boolean;
+  isBot: boolean; // a house player, not a person
 }
 
 export interface Leaderboard {
@@ -121,3 +122,42 @@ export interface Leaderboard {
   periodStart?: string; // monthly and weekly only
 }
 
+
+// Daily bets
+/** A game on the home page with the few bets shown for it */
+export interface SampleGame {
+  id: string;
+  sport: string;
+  homeTeam: string;
+  awayTeam: string;
+  startTime: string;
+  status: string;
+  metadata: { apiData: { teams: { home: { id: string }; away: { id: string } } } };
+  bets: Array<{
+    id: string;
+    betType: string;
+    displayText: string;
+    config: any;
+    priority: number;
+    hint: string | null;
+    level: string | null; // 'even' or 'easier'
+  }>;
+}
+
+export interface DailyBetsRunSummary {
+  games: number; // games whose bets were looked at
+  made: number;
+  replaced: number; // same bet, new line
+  kept: number;
+  closed: number; // no longer open for new picks
+  problems: string[];
+  resultsThrough?: string; // the last day whose results are in the averages
+}
+
+/** What the admin page shows about the daily bets */
+export interface DailyBetsOverview {
+  automatic: boolean;
+  running: boolean;
+  lastRun: { finishedAt: string; ok: boolean; summary: DailyBetsRunSummary } | null;
+  days: Array<{ day: string; games: number; bets: number }>;
+}

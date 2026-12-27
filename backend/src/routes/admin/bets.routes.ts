@@ -8,7 +8,7 @@ import { resolveBet, getSportConfig } from '../../services/betResolution.service
 import { findHandResultProblem, handResultsFor, settleBet, settleByHand, voidBet, type HandResult } from '../../services/betSettlement.service';
 import { correctResult } from '../../services/betCorrection.service';
 import { applySettledResults } from '../../services/streak.service';
-import { ApiSportsService } from '../../services/apiSports.service';
+import { sportsData } from '../../services/sportsData';
 import { checkBet, isAutoSettleBet, isAutoSettleGame, OVERDUE_MS } from '../../services/autoSettleRules';
 import { mapEspnStatus } from '../../services/espnStatus';
 import { generateDisplayText } from './utils/betDisplayText';
@@ -19,7 +19,6 @@ const CORRECTIONS_LISTED_MS = 14 * 24 * 60 * 60 * 1000;
 
 const router = Router();
 const prisma = new PrismaClient();
-const apiSportsService = new ApiSportsService();
 
 /**
  * @swagger
@@ -200,6 +199,10 @@ router.patch('/:betId', requireAuth, requireAdmin, requireFeature('ADMIN_BET_MAN
       if (display_text_override !== undefined) {
         updateData.displayTextOverride = display_text_override || null;
       }
+      if (bet.source === 'auto') {
+        // From now on it is the admin's: the daily run leaves it alone, and the old numbers no longer fit it
+        Object.assign(updateData, { source: 'admin', hint: null, level: null });
+      }
     }
 
     if (priority !== undefined) {
@@ -237,8 +240,10 @@ router.delete('/:betId', requireAuth, requireAdmin, requireFeature('ADMIN_BET_MA
   try {
     const { betId } = req.params;
 
-    await prisma.bet.delete({
-      where: { id: betId }
+    await prisma.$transaction(async (tx) => {
+      const { gameId, autoKey } = await tx.bet.delete({ where: { id: betId } });
+      // So the daily run does not make it again
+      if (autoKey) await tx.game.update({ where: { id: gameId }, data: { removedAutoBets: { push: autoKey } } });
     });
 
     logger.info('Bet deleted', { betId });
@@ -388,7 +393,7 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
     logger.info(`Fetching game data from ESPN API for bet resolution: betId=${betId}, sport=${sport}, league=${leagueId}, gameId=${externalGameId}, gameExternalId=${bet.game.externalId}`);
     let gameData;
     try {
-      gameData = await apiSportsService.getGameData(sport, leagueId, externalGameId);
+      gameData = await sportsData.getGameData(sport, leagueId, externalGameId);
       
       // Verify we got valid game data
       if (!gameData) {

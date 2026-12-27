@@ -2,21 +2,24 @@ import { Router, Request, Response } from 'express';
 import { requireAuth } from '../middleware/auth';
 import { requireAdmin } from '../middleware/admin';
 import { requireFeature } from '../middleware/featureFlags';
-import { ApiSportsService } from '../services/apiSports.service';
+import { sportsData } from '../services/sportsData';
 import { PrismaClient } from '@prisma/client';
 import { logger } from '../utils/logger';
 import gamesRoutes from './admin/games.routes';
 import betsRoutes from './admin/bets.routes';
 import featureFlagsRoutes from './admin/featureFlags.routes';
+import dailyBetsRoutes from './admin/dailyBets.routes';
+import playersRoutes from './admin/players.routes';
 
 const router = Router();
 const prisma = new PrismaClient();
-const apiSportsService = new ApiSportsService();
 
 // Mount sub-routes
 router.use('/games', gamesRoutes);
 router.use('/bets', betsRoutes);
 router.use('/feature-flags', featureFlagsRoutes);
+router.use('/daily-bets', dailyBetsRoutes);
+router.use('/players', playersRoutes);
 
 /**
  * @swagger
@@ -32,7 +35,7 @@ router.use('/feature-flags', featureFlagsRoutes);
  */
 router.get('/sports', requireAuth, requireAdmin, requireFeature('ADMIN_GAME_MANAGEMENT'), async (req: Request, res: Response) => {
   try {
-    const sportsConfig = apiSportsService.getSupportedSports();
+    const sportsConfig = sportsData.getSupportedSports();
     res.json({
       success: true,
       data: { sports: sportsConfig }
@@ -119,8 +122,8 @@ router.get('/teams/:gameId/roster', requireAuth, requireAdmin, requireFeature('A
 
     // Fetch rosters for both teams
     const [homeRoster, awayRoster] = await Promise.all([
-      apiSportsService.getTeamRoster(sport, leagueSlug, homeTeamId),
-      apiSportsService.getTeamRoster(sport, leagueSlug, awayTeamId),
+      sportsData.getTeamRoster(sport, leagueSlug, homeTeamId),
+      sportsData.getTeamRoster(sport, leagueSlug, awayTeamId),
     ]);
 
     res.json({

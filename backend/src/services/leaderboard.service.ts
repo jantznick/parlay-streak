@@ -25,18 +25,19 @@ export async function getLeaderboard(
       return { board, ...(await storedBoard(prisma, STORED[board], viewerId)) };
     case 'hot-hand': {
       const since = new Date(now.getTime() - HOT_HAND_HOURS * 60 * 60 * 1000);
-      const players = (await eventsSince(prisma, since)).map(({ id, username, events }) => {
+      const players = (await eventsSince(prisma, since)).map(({ id, username, isBot, events }) => {
         const gained = streakGrowth(events[0].row.oldStreak, events);
-        return { id, username, gained, value: Math.round((gained / HOT_HAND_HOURS) * 100) / 100 };
+        return { id, username, isBot, gained, value: Math.round((gained / HOT_HAND_HOURS) * 100) / 100 };
       });
       return { board, ...toBoard(players, viewerId) };
     }
     case 'monthly':
     case 'weekly': {
       const start = periodStart(board, now);
-      const players = (await eventsSince(prisma, start)).map(({ id, username, events }) => ({
+      const players = (await eventsSince(prisma, start)).map(({ id, username, isBot, events }) => ({
         id,
         username,
+        isBot,
         value: longestFromZero(events),
       }));
       return { board, ...toBoard(players, viewerId), periodStart: start.toISOString() };
@@ -47,6 +48,7 @@ export async function getLeaderboard(
 interface Player {
   id: string;
   username: string;
+  isBot: boolean;
   value: number;
   gained?: number;
 }
@@ -71,10 +73,11 @@ async function storedBoard(
   field: (typeof STORED)[keyof typeof STORED],
   viewerId?: string
 ): Promise<Pick<Leaderboard, 'entries' | 'you'>> {
-  const select = { id: true, username: true, [field]: true } as { id: true; username: true };
-  const toPlayer = (user: { id: string; username: string }): Player => ({
+  const select = { id: true, username: true, isBot: true, [field]: true } as { id: true; username: true; isBot: true };
+  const toPlayer = (user: { id: string; username: string; isBot: boolean }): Player => ({
     id: user.id,
     username: user.username,
+    isBot: user.isBot,
     value: (user as Record<string, any>)[field],
   });
 
@@ -98,7 +101,7 @@ async function storedBoard(
 async function eventsSince(prisma: PrismaClient, since: Date) {
   const rows = await prisma.streakHistory.findMany({
     where: { eventTime: { gte: since } },
-    include: { ...eventDetails, user: { select: { username: true } } },
+    include: { ...eventDetails, user: { select: { username: true, isBot: true } } },
   });
   const byPlayer = new Map<string, typeof rows>();
   for (const row of rows) {
@@ -106,5 +109,5 @@ async function eventsSince(prisma: PrismaClient, since: Date) {
     if (own) own.push(row);
     else byPlayer.set(row.userId, [row]);
   }
-  return [...byPlayer].map(([id, own]) => ({ id, username: own[0].user.username, events: toEvents(own) }));
+  return [...byPlayer].map(([id, own]) => ({ id, ...own[0].user, events: toEvents(own) }));
 }

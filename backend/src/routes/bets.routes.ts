@@ -4,6 +4,7 @@ import { logger } from '../utils/logger';
 import { requireFeature } from '../middleware/featureFlags';
 import { requireAuth } from '../middleware/auth';
 import { hasGameStarted } from '../utils/parlayValidation';
+import { getSampleGames } from '../services/dailyBets/samples.service';
 import { parseDateAndTimezone, getLocalDateString, getUTCDateRange } from '../utils/dateUtils';
 
 const router = Router();
@@ -51,6 +52,8 @@ router.get('/today', requireFeature('PUBLIC_BETS_VIEW'), async (req: Request, re
           // Admin notes, and who settled a bet by hand, are not for this public page
           omit: { metadata: true, needsAdminResolution: true, adminResolutionNotes: true },
           where: {
+            // An open bet that takes no new picks (a player ruled out, say) is only shown to those who picked it
+            NOT: { outcome: 'pending', closedReason: { not: null } },
             // Only filter by visibility - show all bets that are visible
             OR: [
               { visibleFrom: null },
@@ -86,6 +89,22 @@ router.get('/today', requireFeature('PUBLIC_BETS_VIEW'), async (req: Request, re
       success: false,
       error: { message: error.message || 'Failed to fetch bets', code: 'SERVER_ERROR' }
     });
+  }
+});
+
+/**
+ * @swagger
+ * /api/bets/samples:
+ *   get:
+ *     summary: A few open bets of the next day with games, for visitors who are not signed in
+ *     tags: [Bets]
+ */
+router.get('/samples', requireFeature('PUBLIC_BETS_VIEW'), async (req: Request, res: Response) => {
+  try {
+    res.json({ success: true, data: { games: await getSampleGames(prisma) } });
+  } catch (error: any) {
+    logger.error('Error fetching sample bets', { error });
+    res.status(500).json({ success: false, error: { message: 'Failed to fetch bets', code: 'SERVER_ERROR' } });
   }
 });
 
@@ -185,6 +204,13 @@ router.post('/:betId/select', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), a
       return res.status(400).json({
         success: false,
         error: { message: 'Bet is not yet visible', code: 'BET_NOT_VISIBLE' }
+      });
+    }
+
+    if (bet.closedReason) {
+      return res.status(400).json({
+        success: false,
+        error: { message: `This bet takes no new picks. ${bet.closedReason}`, code: 'BET_CLOSED' }
       });
     }
 

@@ -4,6 +4,7 @@ import { Header } from '../components/layout/Header';
 import { Footer } from '../components/layout/Footer';
 import { TodaysBetsSection } from '../components/dashboard/TodaysBetsSection';
 import { MyBetsSection } from '../components/dashboard/MyBetsSection';
+import { PendingPicksNotice } from '../components/dashboard/PendingPicksNotice';
 import { ParlayBuilder } from '../components/parlay/ParlayBuilder';
 
 export function Dashboard() {
@@ -23,6 +24,8 @@ export function Dashboard() {
           ? 'lg:mr-[22rem]' // Increase right margin when builder opens (desktop only)
           : ''
       }`}>
+        <PendingPicksNotice />
+
         {/* Streak Stats */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
           {/* Current Streak */}

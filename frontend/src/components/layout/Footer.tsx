@@ -11,7 +11,7 @@ export function Footer() {
           <div className="col-span-1 md:col-span-2">
             <h3 className="text-lg font-bold text-white mb-4">Parlay Streak</h3>
             <p className="text-sm text-slate-400 mb-4">
-              Build your streak with strategic parlay betting. Compete with friends and climb the leaderboards.
+              Make your picks, keep your streak alive and climb the leaderboards. Free to play: streaks and points only, no money.
             </p>
             <p className="text-xs text-slate-500">
               © {currentYear} Parlay Streak. All rights reserved.

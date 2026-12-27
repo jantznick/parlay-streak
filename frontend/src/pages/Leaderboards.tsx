@@ -53,6 +53,9 @@ function Row({ entry }: { entry: LeaderboardEntry }) {
       <td className="py-3 pl-4 sm:pl-6 pr-2 w-16 font-semibold text-slate-400 tabular-nums">{entry.rank}</td>
       <td className="py-3 px-2 text-white break-all">
         {entry.username}
+        {entry.isBot && (
+          <span className="ml-2 rounded border border-sky-500 px-1.5 py-0.5 text-xs font-semibold text-sky-300">Bot</span>
+        )}
         {entry.isYou && <span className="ml-2 text-sm font-medium text-orange-400">You</span>}
       </td>
       <td className="py-3 pl-2 pr-4 sm:pr-6 text-right font-bold text-white tabular-nums whitespace-nowrap">
@@ -176,6 +179,12 @@ export function Leaderboards() {
               </table>
             )}
           </div>
+        )}
+
+        {shown?.entries.some((entry) => entry.isBot) && (
+          <p className="mt-4 text-sm text-slate-400">
+            Players marked Bot are computer players run by Parlay Streak, not people. Can you beat them?
+          </p>
         )}
 
         {shown && user && !shown.you && (

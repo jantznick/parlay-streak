@@ -5,6 +5,7 @@ import { BetsProvider } from './context/BetsContext';
 import { Login } from './pages/Login';
 import { Register } from './pages/Register';
 import { Dashboard } from './pages/Dashboard';
+import { Home } from './pages/Home';
 import { VerifyMagicLink } from './pages/VerifyMagicLink';
 import { VerifyEmail } from './pages/VerifyEmail';
 import { ForgotPassword } from './pages/ForgotPassword';
@@ -14,7 +15,8 @@ import { Settings } from './pages/Settings';
 import { Leaderboards } from './pages/Leaderboards';
 import { NotFound } from './pages/NotFound';
 
-function PrivateRoute({ children }: { children: React.ReactNode }) {
+/** `visitors` is shown to people who are not signed in; without it they go to the sign-in page. */
+function PrivateRoute({ children, visitors }: { children: React.ReactNode; visitors?: React.ReactNode }) {
   const { user, loading } = useAuth();
 
   if (loading) {
@@ -28,7 +30,7 @@ function PrivateRoute({ children }: { children: React.ReactNode }) {
     );
   }
 
-  return user ? <>{children}</> : <Navigate to="/login" />;
+  return user ? <>{children}</> : visitors ? <>{visitors}</> : <Navigate to="/login" />;
 }
 
 function PublicRoute({ children }: { children: React.ReactNode }) {
@@ -55,11 +57,11 @@ function App() {
         <ParlayProvider>
           <BetsProvider>
             <Routes>
-          {/* Private Routes */}
+          {/* The dashboard for players, the front page for visitors */}
           <Route
             path="/"
             element={
-              <PrivateRoute>
+              <PrivateRoute visitors={<Home />}>
                 <Dashboard />
               </PrivateRoute>
             }

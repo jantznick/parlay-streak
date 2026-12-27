@@ -2,14 +2,14 @@ import { Router, Request, Response } from 'express';
 import { requireAuth } from '../../middleware/auth';
 import { requireAdmin } from '../../middleware/admin';
 import { requireFeature } from '../../middleware/featureFlags';
-import { ApiSportsService } from '../../services/apiSports.service';
+import { sportsData } from '../../services/sportsData';
+import { saveGame } from '../../services/gameStore';
 import { PrismaClient } from '@prisma/client';
 import { logger } from '../../utils/logger';
 import { getUTCDateRange } from '../../utils/dateUtils';
 
 const router = Router();
 const prisma = new PrismaClient();
-const apiSportsService = new ApiSportsService();
 
 /**
  * @swagger
@@ -155,7 +155,7 @@ router.post('/fetch', requireAuth, requireAdmin, requireFeature('ADMIN_GAME_MANA
 
     if (shouldFetchFromAPI) {
       logger.info('Fetching games from ESPN API', { date, sport, league });
-      apiGames = await apiSportsService.getGames(sport, league, date);
+      apiGames = await sportsData.getGames(sport, league, date);
       
       if (!apiGames || apiGames.length === 0) {
         logger.warn('No games returned from ESPN API', { date, sport, league });
@@ -184,7 +184,8 @@ router.post('/fetch', requireAuth, requireAdmin, requireFeature('ADMIN_GAME_MANA
       const gamesToDelete = existingGames.filter(game => {
         // Delete games that are not in the new API response
         // These are games we had in the DB for this date/sport/league but are no longer in the API
-        return !apiGameExternalIds.has(game.externalId);
+        // A game with bets stays: deleting it would take players' picks with it
+        return !apiGameExternalIds.has(game.externalId) && game.bets.length === 0;
       });
 
       if (gamesToDelete.length > 0) {
@@ -211,40 +212,7 @@ router.post('/fetch', requireAuth, requireAdmin, requireFeature('ADMIN_GAME_MANA
       
       for (const apiGame of apiGames) {
         try {
-          const game = await prisma.game.upsert({
-            where: {
-              externalId: apiGame.externalId
-            },
-            update: {
-              homeTeam: apiGame.teams.home.displayName,
-              awayTeam: apiGame.teams.away.displayName,
-              startTime: new Date(apiGame.timestamp * 1000),
-              status: apiGame.status,
-              homeScore: apiGame.scores.home,
-              awayScore: apiGame.scores.away,
-              sport: apiGame.sport,
-              metadata: {
-                apiData: apiGame,
-                league: apiGame.league,
-              } as any,
-              updatedAt: new Date()
-            },
-            create: {
-              externalId: apiGame.externalId,
-              sport: apiGame.sport,
-              homeTeam: apiGame.teams.home.displayName,
-              awayTeam: apiGame.teams.away.displayName,
-              startTime: new Date(apiGame.timestamp * 1000),
-              status: apiGame.status,
-              homeScore: apiGame.scores.home,
-              awayScore: apiGame.scores.away,
-              metadata: {
-                apiData: apiGame,
-                league: apiGame.league,
-              } as any
-            }
-          });
-
+          const game = await saveGame(prisma, apiGame);
           storedGameIds.push(game.id);
         } catch (error) {
           logger.error('Error storing game', { gameId: apiGame.id, error });

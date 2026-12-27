@@ -1,5 +1,5 @@
 import type { ApiResponse } from '../interfaces';
-import type { Leaderboard, LeaderboardName } from '@shared/types';
+import type { DailyBetsOverview, Leaderboard, LeaderboardName, SampleGame } from '@shared/types';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
@@ -147,6 +147,10 @@ class ApiService {
     return this.request<{ games: any[] }>(`/api/bets/today?date=${date}&timezoneOffset=${timezoneOffset}`);
   }
 
+  async getSampleBets(): Promise<ApiResponse<{ games: SampleGame[] }>> {
+    return this.request<{ games: SampleGame[] }>('/api/bets/samples');
+  }
+
   async getLeaderboard(board: LeaderboardName): Promise<ApiResponse<Leaderboard>> {
     return this.request<Leaderboard>(`/api/leaderboards/${board}`);
   }
@@ -211,6 +215,14 @@ class ApiService {
       method: 'PUT',
       body: JSON.stringify({ bet_ids: betIds }),
     });
+  }
+
+  async getDailyBets(): Promise<ApiResponse<DailyBetsOverview>> {
+    return this.request<DailyBetsOverview>('/api/admin/daily-bets');
+  }
+
+  async runDailyBets() {
+    return this.request('/api/admin/daily-bets/run', { method: 'POST' });
   }
 
   async getBetsNeedingReview() {
