@@ -8,13 +8,11 @@ export function GameCard({
   isExpanded,
   onToggle,
   onCreateBets,
-  onQuickMoneyline,
   onEditBet,
   onDeleteBet,
   onResolveBet,
   onSettleByHand,
   onMoveBetPriority,
-  creatingMoneyline,
   loadingRoster,
   resolvingBet
 }: GameCardProps) {
@@ -86,14 +84,6 @@ export function GameCard({
 
           {/* Actions */}
           <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
-            <button
-              onClick={() => onQuickMoneyline(game)}
-              disabled={creatingMoneyline === game.id}
-              className="px-3 sm:px-4 py-2 bg-green-600 hover:bg-green-700 disabled:bg-slate-700 disabled:text-slate-500 text-white rounded-lg transition text-xs sm:text-sm font-medium whitespace-nowrap"
-              title="Quickly create a winner pick (home team vs away team)"
-            >
-              {creatingMoneyline === game.id ? 'Creating...' : <><span className="hidden sm:inline">Quick </span>Winner</>}
-            </button>
             <button
               onClick={() => onCreateBets(game)}
               disabled={loadingRoster}

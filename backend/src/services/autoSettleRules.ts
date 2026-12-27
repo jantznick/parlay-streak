@@ -86,7 +86,7 @@ export function checkBet(config: BetConfig, gameData: any, sport = 'BASKETBALL')
     const { participant_1: first, participant_2: second, spread, operator } = config;
     if (operator !== 'GREATER_THAN') return problem('This kind of comparison is not settled automatically.');
     if (spread && (!['+', '-'].includes(spread.direction) || !Number.isFinite(spread.value) || spread.value < 0)) {
-      return problem('The spread is not a number with + or -.');
+      return problem('The head start is not a number with + or -.');
     }
     const key = (p: Participant) => [p?.subject_type, p?.subject_id, p?.metric, p?.time_period].join('|');
     if (key(first) === key(second)) return problem('Both sides of the pick are the same.');

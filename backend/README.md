@@ -81,12 +81,11 @@ While the server runs, it makes NBA bets for the coming 7 days by itself: at the
 
 | Bet | Line |
 |-----|------|
-| Who wins, or by how much | A plain winner when neither team looks better than 70 percent, otherwise a margin that makes it even |
-| A leading scorer's points | Even |
-| Who of two opponents scores more | The two closest averages |
-| Rebounds, assists or threes of one player | Even |
-| One team's points: game, 1st quarter or 1st half | Even |
-| Another scorer's points | Leans to "over" on purpose |
+| Five odd matchups: two different numbers against each other (`matchups.ts`; each league's kinds in `nba.ts`, `nhl.ts`, `nfl.ts`) | The smallest head start that makes it even |
+| One player's number | Leans to "over" on purpose |
+| Too few good matchups: who of two opponents scores more, one team's points, one player's number | Even |
+
+Never one team's score against the other's: not who wins, not by how much, not for a part of the game (`isScoreAgainstScore`). The admin routes refuse it too. A run first removes open ones an older version made, unless somebody picked them.
 
 - **Numbers:** each team's and player's last 10 games, from results of the last 25 days. A finished game is read once and kept in `recent_games` for 45 days. A team needs 5 games before it gets bets.
 - **Lines** end in .5, so they cannot be hit exactly. No side may look better than 70 percent. Only the last kind in the table is marked `level: 'easier'`.

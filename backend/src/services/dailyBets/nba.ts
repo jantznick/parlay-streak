@@ -32,8 +32,6 @@ export const NBA: LeagueRules = {
   league: 'nba',
   name: 'NBA',
   scoreMetric: 'points',
-  homeAdvantage: 2.5,
-  marginSpread: 13.5,
   daysBack: 25,
   minMinutes: 22,
   fameMetric: 'points',

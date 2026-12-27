@@ -133,14 +133,12 @@ export interface GameCardProps {
   isExpanded: boolean;
   onToggle: (gameId: string) => void;
   onCreateBets: (game: Game) => void;
-  onQuickMoneyline: (game: Game) => void;
   onEditBet: (bet: Bet, game: Game) => void;
   onForceRefresh: (gameId: string) => void;
   onDeleteBet: (bet: Bet, game: Game) => void;
   onResolveBet: (bet: Bet) => void;
   onSettleByHand: (bet: Bet, game: Game) => void;
   onMoveBetPriority: (gameId: string, betId: string, direction: 'up' | 'down') => void;
-  creatingMoneyline: string | null;
   loadingRoster: boolean;
   resolvingBet: string | null;
 }

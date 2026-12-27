@@ -57,7 +57,6 @@ export function AdminHome() {
   const [error, setError] = useState<string | null>(null);
   const [expandedGames, setExpandedGames] = useState<Set<string>>(new Set());
   const [resolvingBet, setResolvingBet] = useState<string | null>(null);
-  const [creatingMoneyline, setCreatingMoneyline] = useState<string | null>(null);
 
   if (!user || !user.isAdmin) {
     // Simple guard for now; in future we can show a nicer unauthorized screen
@@ -205,49 +204,6 @@ export function AdminHome() {
         },
       },
     ]);
-  };
-
-  const handleQuickMoneyline = async (game: Game) => {
-    if (creatingMoneyline) return;
-    setCreatingMoneyline(game.id);
-    try {
-      const metadata: any = game.metadata;
-      const apiData = metadata?.apiData;
-      const homeTeamId = apiData?.teams?.home?.id;
-      const awayTeamId = apiData?.teams?.away?.id;
-      if (!homeTeamId || !awayTeamId) {
-        Alert.alert('Error', 'Game missing team IDs, refresh game data on web.');
-        return;
-      }
-      const config = {
-        type: 'COMPARISON' as const,
-        participant_1: {
-          subject_type: 'TEAM' as const,
-          subject_id: homeTeamId,
-          subject_name: game.homeTeam,
-          metric: 'points',
-          time_period: 'FULL_GAME' as const,
-        },
-        participant_2: {
-          subject_type: 'TEAM' as const,
-          subject_id: awayTeamId,
-          subject_name: game.awayTeam,
-          metric: 'points',
-          time_period: 'FULL_GAME' as const,
-        },
-        operator: 'GREATER_THAN' as const,
-      };
-      const response: any = await api.createBet(game.id, 'COMPARISON', config);
-      if (!response.success) {
-        Alert.alert('Error', response.error?.message || 'Failed to create winner pick');
-      } else {
-        await fetchGames(false);
-      }
-    } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to create winner pick');
-    } finally {
-      setCreatingMoneyline(null);
-    }
   };
 
   const handleOpenCreateBets = (game: Game) => {
@@ -437,15 +393,6 @@ export function AdminHome() {
                       </View>
                       <View className="items-end">
                         <TouchableOpacity
-                          onPress={() => handleQuickMoneyline(game)}
-                          disabled={creatingMoneyline === game.id}
-                          className="px-3 py-1 rounded-full bg-emerald-600 mb-2"
-                        >
-                          <Text className="text-white text-[11px] font-semibold">
-                            {creatingMoneyline === game.id ? 'Creating…' : 'Quick ML'}
-                          </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
                           onPress={() => handleOpenCreateBets(game)}
                           className="px-3 py-1 rounded-full bg-blue-600"
                         >
@@ -458,7 +405,7 @@ export function AdminHome() {
                       <View className={`mt-3 border-t pt-3 space-y-2 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
                         {game.bets.length === 0 ? (
                           <Text className={`text-[11px] ${isDark ? 'text-slate-500' : 'text-slate-600'}`}>
-                            No picks yet. Use Quick winner above or the web admin to create more.
+                            No picks yet. Use More picks above or the web admin to create some.
                           </Text>
                         ) : (
                           game.bets

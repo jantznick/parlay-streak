@@ -13,6 +13,8 @@ const ts = createRequire(join(root, 'frontend/'))('typescript');
 
 const WORDS =
   /\b(bets?|betting|bettors?|wager\w*|gambl\w*|odds|sportsbooks?|bookmakers?|casinos?|money ?lines?|point spreads?|payouts?|jackpots?|real money|parlay betting|responsible gaming)\b/i;
+/** Every pick is a prop: never who wins, or by how much */
+const SCORE_AGAINST_SCORE = /\b(who wins|which team (will )?wins?|(team|warriors|lakers|united) to win|wins? by|quick winner|select winner|winner pick|spreads?)\b|\bML\b/i;
 
 const files = (...patterns) => execFileSync('git', ['ls-files', '-co', '--exclude-standard', ...patterns], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
 
@@ -58,14 +60,14 @@ function* visibleInCode(source, name) {
   yield* found;
 }
 
-test('nothing a player can read talks about bets or gambling', () => {
+test('nothing a player can read talks about bets or gambling, or offers a pick on who wins', () => {
   const problems = [];
   const code = files('frontend/src/*.ts*', 'react-native/src/*.ts*', 'react-native/App.tsx', 'backend/src/*.ts', 'shared/*.ts', 'public/*.js');
   const pages = files('public/*.html', 'index.html', 'frontend/index.html');
   for (const file of [...code, ...pages]) {
     const source = readFileSync(join(root, file), 'utf8');
     for (const [at, text] of file.endsWith('.html') ? visibleInHtml(source) : visibleInCode(source, file)) {
-      const word = text.match(WORDS);
+      const word = text.match(WORDS) ?? text.match(SCORE_AGAINST_SCORE);
       if (word) problems.push(`${file}:${source.slice(0, at).split('\n').length}: "${text.trim().replace(/\s+/g, ' ').slice(0, 160)}"`);
     }
   }

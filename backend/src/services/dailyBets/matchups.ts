@@ -169,7 +169,7 @@ function shuffled<T>(list: T[], seed: number): T[] {
   return result;
 }
 
-const isTeamOnly = (kind: MatchupKind) => kind.first.who === 'team';
+const isTeamOnly = (kind: MatchupKind) => kind.first.who === 'team' && kind.second.who === 'team';
 /** "points-team-Q1" and "points-team-Q3" are too much alike for one game */
 const familyOf = (kind: MatchupKind) => kind.key.replace(/-[QP]\d$/, '');
 

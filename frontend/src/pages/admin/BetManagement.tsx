@@ -33,7 +33,6 @@ export function BetManagement() {
   const [deletingBet, setDeletingBet] = useState<{ bet: Bet; game: Game } | null>(null);
   const [settlingBet, setSettlingBet] = useState<{ bet: Bet; game: Pick<Game, 'homeTeam' | 'awayTeam' | 'metadata'> } | null>(null);
   const [resolvingBet, setResolvingBet] = useState<string | null>(null);
-  const [creatingMoneyline, setCreatingMoneyline] = useState<string | null>(null);
   const [reviewBets, setReviewBets] = useState<ReviewBet[]>([]);
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -288,60 +287,6 @@ export function BetManagement() {
     }
   };
 
-  const handleQuickMoneyline = async (game: Game) => {
-    if (creatingMoneyline) return; // Prevent multiple simultaneous creations
-
-    setCreatingMoneyline(game.id);
-    setError(null);
-
-    try {
-      // Extract team IDs from game metadata
-      const metadata = (game as any).metadata;
-      const apiData = metadata?.apiData;
-      
-      const homeTeamId = apiData?.teams?.home?.id;
-      const awayTeamId = apiData?.teams?.away?.id;
-
-      if (!homeTeamId || !awayTeamId) {
-        setError('Game missing team IDs. Please refresh the game data first.');
-        setCreatingMoneyline(null);
-        return;
-      }
-
-      // Create moneyline bet config (home team vs away team, points, FULL_GAME)
-      const moneylineConfig = {
-        type: 'COMPARISON' as const,
-        participant_1: {
-          subject_type: 'TEAM' as const,
-          subject_id: homeTeamId,
-          subject_name: game.homeTeam,
-          metric: 'points',
-          time_period: 'FULL_GAME' as const
-        },
-        participant_2: {
-          subject_type: 'TEAM' as const,
-          subject_id: awayTeamId,
-          subject_name: game.awayTeam,
-          metric: 'points',
-          time_period: 'FULL_GAME' as const
-        },
-        operator: 'GREATER_THAN' as const
-      };
-
-      const response = await api.createBet(game.id, 'COMPARISON', moneylineConfig);
-      if (response.success) {
-        // Refresh games to show the new bet
-        await fetchGames();
-      } else {
-        setError(response.error?.message || 'Failed to create winner pick');
-      }
-    } catch (error: any) {
-      setError(error.message || 'Failed to create winner pick');
-    } finally {
-      setCreatingMoneyline(null);
-    }
-  };
-
   const handleForceRefresh = async (gameId: string) => {
     // Force refresh a single game by re-fetching all games with force=true
     // This will bypass the cache and get fresh data from the API
@@ -469,14 +414,12 @@ export function BetManagement() {
                   isExpanded={expandedGames.has(game.id)}
                   onToggle={toggleGameExpanded}
                   onCreateBets={handleCreateBets}
-                  onQuickMoneyline={handleQuickMoneyline}
                   onEditBet={handleEditBet}
                   onDeleteBet={handleDeleteBet}
                   onResolveBet={handleResolveBet}
                   onSettleByHand={(bet, game) => setSettlingBet({ bet, game })}
                   onMoveBetPriority={handleMoveBetPriority}
                   onForceRefresh={handleForceRefresh}
-                  creatingMoneyline={creatingMoneyline}
                   loadingRoster={loadingRoster}
                   resolvingBet={resolvingBet}
                 />

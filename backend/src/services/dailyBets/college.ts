@@ -41,8 +41,6 @@ const WOMENS_MATCHUPS: MatchupKind[] = [
 const COLLEGE: Omit<LeagueRules, 'league' | 'name' | 'matchups'> = {
   sport: 'basketball',
   scoreMetric: 'points',
-  homeAdvantage: 3,
-  marginSpread: 12,
   // They play about twice a week, and less around the holidays
   daysBack: 40,
   minMinutes: 22,
