@@ -1,9 +1,11 @@
 class ParlayStreakAnalytics extends HTMLElement {
   connectedCallback() {
-    // Load SimpleAnalytics script
+    // Load SimpleAnalytics script, only where the build asks for it
+    const url = '%VITE_ANALYTICS_URL%';
+    if (!url) return;
     const script = document.createElement('script');
     script.async = true;
-    script.src = 'https://scripts.simpleanalyticscdn.com/latest.js';
+    script.src = url;
     document.head.appendChild(script);
 
     // Add noscript fallback

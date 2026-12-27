@@ -6,23 +6,33 @@ import { useAuth } from '../../context/AuthContext';
 import { useParlay } from '../../context/ParlayContext';
 import { useBets } from '../../context/BetsContext';
 import { ConfirmModal } from '../common/ConfirmModal';
-import type { BetConfig } from '@shared/types/bets';
+import { hasGameStarted } from '@shared/utils/game';
+import { useNow } from '../../hooks/useNow';
 import { getBetSideLabels } from '../../utils/betSides';
 import type { BetSelectionGroupProps } from '../../interfaces';
 
-export function BetSelectionGroup({ bet, game, onSelectionSaved }: BetSelectionGroupProps) {
+export function BetSelectionGroup({ bet, game }: BetSelectionGroupProps) {
   const { user } = useAuth();
   const { activeParlay, setActiveParlay, isParlayBuilderOpen, setIsParlayBuilderOpen, refreshActiveParlay } = useParlay();
-  const { triggerRefresh } = useBets();
+  const { triggerRefresh, myPicks } = useBets();
+  const now = useNow();
   const [selectedSide, setSelectedSide] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
   const [showNewParlayWarning, setShowNewParlayWarning] = useState(false);
 
   const sideLabels = getBetSideLabels(bet, game);
-  const gameStarted = game.status !== 'scheduled';
-  const disabled = gameStarted || loading || saved || !user;
+  const gameStarted = hasGameStarted(game, now);
+  const mine = myPicks.filter((pick) => pick.betId === bet.id);
+  const single = mine.find((pick) => pick.parlayId === null);
+  const building = isParlayBuilderOpen ? activeParlay : null;
+  const inBuilder = building?.selections.find((pick) => pick.bet.id === bet.id);
+  // A new tap, or else what was picked before
+  const shownSide = selectedSide ?? single?.side ?? inBuilder?.selectedSide ?? mine[0]?.side ?? null;
+  // A saved single pick keeps its side: to change it, remove it in My Picks
+  const disabled = gameStarted || loading || !user || !!single;
+  const sideForParlay = selectedSide ?? single?.side;
+  const canParlay = !gameStarted && !loading && !!sideForParlay && !inBuilder;
 
   const handleCardClick = (side: string) => {
     if (disabled) return;
@@ -39,11 +49,8 @@ export function BetSelectionGroup({ bet, game, onSelectionSaved }: BetSelectionG
     try {
       const response = await api.selectBet(bet.id, selectedSide);
       if (response.success) {
-        setSaved(true);
+        setSelectedSide(null);
         triggerRefresh(); // Auto-refresh My Bets section
-        if (onSelectionSaved) {
-          onSelectionSaved();
-        }
       } else {
         setError(response.error?.message || 'Failed to save your pick');
       }
@@ -55,7 +62,7 @@ export function BetSelectionGroup({ bet, game, onSelectionSaved }: BetSelectionG
   };
 
   const performStartParlay = async () => {
-    if (!selectedSide || disabled) return;
+    if (!sideForParlay || !canParlay) return;
 
     setLoading(true);
     setError(null);
@@ -67,29 +74,22 @@ export function BetSelectionGroup({ bet, game, onSelectionSaved }: BetSelectionG
       }
 
       // If there's an existing active parlay with 1 bet, convert it back to a single bet first
-      // Note: We temporarily close the builder to allow refresh, then reopen with new parlay
       if (activeParlay && activeParlay.betCount === 1 && isParlayBuilderOpen) {
         try {
           await api.deleteParlay(activeParlay.id);
-          setIsParlayBuilderOpen(false); // Temporarily close to allow refresh
-          triggerRefresh(); // Refresh to show the converted single bet
-          // Builder will be reopened below when new parlay is set
         } catch (err) {
           console.error('Error converting old parlay to single bet:', err);
         }
       }
 
-      const response = await api.startParlay(bet.id, selectedSide);
+      const response = await api.startParlay(bet.id, sideForParlay, single?.selectionId);
       if (response.success && response.data) {
         const data = response.data as { parlay?: any };
         if (data.parlay) {
           setActiveParlay(data.parlay);
           setIsParlayBuilderOpen(true);
-          setSaved(true);
-          // Don't refresh - bet will show overlay in My Bets instead
-          if (onSelectionSaved) {
-            onSelectionSaved();
-          }
+          setSelectedSide(null);
+          triggerRefresh();
         } else {
           setError('Failed to start parlay');
         }
@@ -113,7 +113,7 @@ export function BetSelectionGroup({ bet, game, onSelectionSaved }: BetSelectionG
   };
 
   const handleStartParlay = () => {
-    if (!selectedSide || disabled) return;
+    if (!canParlay) return;
 
     // If there's an active parlay AND the builder is open, show warning modal
     if (activeParlay && isParlayBuilderOpen) {
@@ -124,7 +124,7 @@ export function BetSelectionGroup({ bet, game, onSelectionSaved }: BetSelectionG
   };
 
   const handleAddToParlay = async () => {
-    if (!selectedSide || disabled) return;
+    if (!sideForParlay || !canParlay) return;
 
     // If builder is not open, start a new parlay instead
     if (!isParlayBuilderOpen || !activeParlay) {
@@ -136,17 +136,14 @@ export function BetSelectionGroup({ bet, game, onSelectionSaved }: BetSelectionG
     setError(null);
 
     try {
-      const response = await api.addSelectionToParlay(activeParlay.id, bet.id, selectedSide);
+      const response = await api.addSelectionToParlay(activeParlay.id, bet.id, sideForParlay, single?.selectionId);
       if (response.success && response.data) {
         const data = response.data as { parlay?: any };
         if (data.parlay) {
           setActiveParlay(data.parlay);
           await refreshActiveParlay();
-          setSaved(true);
-          // Don't refresh - bet will show overlay in My Bets instead
-          if (onSelectionSaved) {
-            onSelectionSaved();
-          }
+          setSelectedSide(null);
+          triggerRefresh();
         } else {
           setError('Failed to add pick to parlay');
         }
@@ -205,23 +202,23 @@ export function BetSelectionGroup({ bet, game, onSelectionSaved }: BetSelectionG
         <BetSelectionCard
           side={sideLabels.side1.value}
           label={sideLabels.side1.label}
-          isSelected={selectedSide === sideLabels.side1.value}
+          isSelected={shownSide === sideLabels.side1.value}
           disabled={disabled}
           onClick={() => handleCardClick(sideLabels.side1.value)}
         />
         <BetSelectionCard
           side={sideLabels.side2.value}
           label={sideLabels.side2.label}
-          isSelected={selectedSide === sideLabels.side2.value}
+          isSelected={shownSide === sideLabels.side2.value}
           disabled={disabled}
           onClick={() => handleCardClick(sideLabels.side2.value)}
         />
       </div>
 
       {/* Action Buttons - appear when a side is selected */}
-      {selectedSide && !saved && (
+      {(selectedSide || single) && !gameStarted && !(single && inBuilder) && (
         <div className="flex gap-2">
-          <button
+          {!single && <button
             onClick={handleSave}
             disabled={loading || gameStarted}
             className={`
@@ -233,8 +230,8 @@ export function BetSelectionGroup({ bet, game, onSelectionSaved }: BetSelectionG
             `}
           >
             {loading ? 'Saving...' : 'Save Pick'}
-          </button>
-          {isParlayBuilderOpen && activeParlay ? (
+          </button>}
+          {inBuilder ? null : isParlayBuilderOpen && activeParlay ? (
             <button
               onClick={handleAddToParlay}
               disabled={loading || gameStarted || activeParlay.betCount >= 5}
@@ -267,9 +264,15 @@ export function BetSelectionGroup({ bet, game, onSelectionSaved }: BetSelectionG
       )}
 
       {/* Success Message */}
-      {saved && (
-        <div className="px-4 py-2 bg-green-900/30 border border-green-800 rounded-lg text-green-400 text-sm text-center">
-          Pick saved! You can add it to a parlay later.
+      {!selectedSide && (inBuilder || mine.length > 0) && (
+        <div role="status" className="px-4 py-2 bg-green-900/30 border border-green-800 rounded-lg text-green-400 text-sm text-center">
+          {single
+            ? gameStarted
+              ? 'Your pick is locked in.'
+              : 'Pick saved! You can add it to a parlay later.'
+            : inBuilder
+              ? 'In the parlay you are building.'
+              : 'In your parlay.'}
         </div>
       )}
 
@@ -277,13 +280,6 @@ export function BetSelectionGroup({ bet, game, onSelectionSaved }: BetSelectionG
       {error && (
         <div className="px-4 py-2 bg-red-900/30 border border-red-800 rounded-lg text-red-400 text-sm">
           {error}
-        </div>
-      )}
-
-      {/* Game Started Warning */}
-      {gameStarted && (
-        <div className="px-4 py-2 bg-yellow-900/30 border border-yellow-800 rounded-lg text-yellow-400 text-sm text-center">
-          Game has started - picks can no longer be made
         </div>
       )}
 

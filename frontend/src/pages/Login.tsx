@@ -1,6 +1,7 @@
 import { useState, useEffect, FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { returnTo } from '../utils/returnTo';
 import { api } from '../services/api';
 import { Footer } from '../components/layout/Footer';
 
@@ -13,11 +14,12 @@ export function Login() {
   const [sendingMagicLink, setSendingMagicLink] = useState(false);
   const { user, loading: authLoading, login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   // Redirect if already logged in
   useEffect(() => {
     if (!authLoading && user) {
-      navigate('/');
+      navigate(returnTo(location), { replace: true });
     }
   }, [user, authLoading, navigate]);
 
@@ -29,7 +31,7 @@ export function Login() {
 
     try {
       await login(email, password);
-      navigate('/');
+      navigate(returnTo(location), { replace: true });
     } catch (err: any) {
       setError(err.message || 'Failed to login');
     } finally {

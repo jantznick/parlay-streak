@@ -1,11 +1,21 @@
 import { createContext, useContext, useState, ReactNode } from 'react';
-import type { BetsContextType } from '../interfaces';
+import { useSearchParams } from 'react-router-dom';
+import { getTodayDateString } from '../utils/formatting';
+import type { BetsContextType, MyPick } from '../interfaces';
 
 const BetsContext = createContext<BetsContextType | undefined>(undefined);
 
 export function BetsProvider({ children }: { children: ReactNode }) {
   const [refreshTrigger, setRefreshTrigger] = useState(0);
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [myPicks, setMyPicks] = useState<MyPick[]>([]);
+  // The day is in the address (?day=2027-01-05), so reload and Back keep it. No day is today.
+  const [params, setParams] = useSearchParams();
+  const day = params.get('day');
+  const selectedDate = day && /^\d{4}-\d{2}-\d{2}$/.test(day) && !isNaN(Date.parse(day)) ? day : null;
+
+  const setSelectedDate = (date: string | null) => {
+    setParams(date && date !== getTodayDateString() ? { day: date } : {});
+  };
 
   const triggerRefresh = () => {
     setRefreshTrigger(prev => prev + 1);
@@ -18,6 +28,8 @@ export function BetsProvider({ children }: { children: ReactNode }) {
         triggerRefresh,
         selectedDate,
         setSelectedDate,
+        myPicks,
+        setMyPicks,
       }}
     >
       {children}

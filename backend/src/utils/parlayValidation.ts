@@ -1,3 +1,7 @@
+import { hasGameStarted } from '@shared/utils/game';
+
+export { hasGameStarted };
+
 /**
  * Validation helper functions for parlay routes
  */
@@ -47,14 +51,6 @@ export function validateParlayNotLocked(parlay: any): void {
     error.code = 'PARLAY_LOCKED';
     throw error;
   }
-}
-
-/**
- * A game's saved status can lag behind, so its start time counts too.
- * Otherwise a pick could be made after the game began and still be settled as a win.
- */
-export function hasGameStarted(game: { status: string; startTime: Date }): boolean {
-  return game.status !== 'scheduled' || game.startTime <= new Date();
 }
 
 /**

@@ -255,9 +255,6 @@ export function TodaysBets() {
                             <BetSelectionGroup
                               bet={bet}
                               game={game}
-                              onSelectionSaved={() => {
-                                // Optionally refresh or show feedback
-                              }}
                             />
                           </div>
                         ))}

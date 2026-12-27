@@ -4,10 +4,16 @@ import { BetHint } from '../bets/BetHint';
 import { useBets } from '../../context/BetsContext';
 import { api } from '../../services/api';
 import { getSportEmoji, getTodayDateString, getTimezoneOffset } from '../../utils/formatting';
+import { hasGameStarted } from '@shared/utils/game';
+import { useNow } from '../../hooks/useNow';
 import type { Game } from '../../interfaces';
+
+/** today and tomorrow in lower case, the name of a day not */
+const inSentence = (label: string) => label.replace(/^To(day|morrow)$/, 'to$1');
 
 export function TodaysBetsSection() {
   const { selectedDate } = useBets();
+  const now = useNow();
   const [games, setGames] = useState<Game[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -97,7 +103,7 @@ export function TodaysBetsSection() {
     return (
       <div className="bg-slate-900 rounded-lg p-6 sm:p-8 text-center">
         <div className="text-3xl sm:text-4xl mb-4">⏳</div>
-        <p className="text-sm sm:text-base text-slate-400">Loading today's picks...</p>
+        <p className="text-sm sm:text-base text-slate-400">Loading picks...</p>
       </div>
     );
   }
@@ -123,7 +129,7 @@ export function TodaysBetsSection() {
     return (
       <div className="bg-slate-900 rounded-lg p-6 sm:p-8 text-center">
         <div className="text-3xl sm:text-4xl mb-4">📅</div>
-        <p className="text-sm sm:text-base text-slate-300 mb-2">No games with picks available for {dateLabel.toLowerCase()}</p>
+        <p className="text-sm sm:text-base text-slate-300 mb-2">No games with picks available for {inSentence(dateLabel)}</p>
         <p className="text-xs sm:text-sm text-slate-500 mb-4">
           {selectedDate === getTodayDateString() 
             ? "Check back later or browse upcoming games"
@@ -186,6 +192,11 @@ export function TodaysBetsSection() {
 
               {/* Bets List - Condensed */}
               <div className="p-4">
+                {hasGameStarted(game, now) && (
+                  <div className="mb-4 px-4 py-2 bg-yellow-900/30 border border-yellow-800 rounded-lg text-yellow-400 text-sm text-center">
+                    Game has started - picks can no longer be made
+                  </div>
+                )}
                 <div className="space-y-4">
                   {sortedBets.map((bet) => (
                     <div key={bet.id} className="space-y-2">
@@ -201,7 +212,6 @@ export function TodaysBetsSection() {
                       <BetSelectionGroup
                         bet={bet}
                         game={game}
-                        onSelectionSaved={fetchTodaysBets}
                       />
                     </div>
                   ))}

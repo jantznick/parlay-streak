@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ParlayProvider } from './context/ParlayContext';
 import { BetsProvider } from './context/BetsContext';
@@ -13,11 +13,13 @@ import { ResetPassword } from './pages/ResetPassword';
 import { BetManagement } from './pages/admin/BetManagement';
 import { Settings } from './pages/Settings';
 import { Leaderboards } from './pages/Leaderboards';
+import { returnTo } from './utils/returnTo';
 import { NotFound } from './pages/NotFound';
 
 /** `visitors` is shown to people who are not signed in; without it they go to the sign-in page. */
 function PrivateRoute({ children, visitors }: { children: React.ReactNode; visitors?: React.ReactNode }) {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -30,11 +32,12 @@ function PrivateRoute({ children, visitors }: { children: React.ReactNode; visit
     );
   }
 
-  return user ? <>{children}</> : visitors ? <>{visitors}</> : <Navigate to="/login" />;
+  return user ? <>{children}</> : visitors ? <>{visitors}</> : <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
 }
 
 function PublicRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -47,7 +50,7 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
     );
   }
 
-  return !user ? <>{children}</> : <Navigate to="/" />;
+  return !user ? <>{children}</> : <Navigate to={returnTo(location)} replace />;
 }
 
 function App() {

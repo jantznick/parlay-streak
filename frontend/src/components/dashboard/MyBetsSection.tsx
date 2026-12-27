@@ -1,15 +1,16 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { api } from '../../services/api';
 import { useParlay } from '../../context/ParlayContext';
 import { useBets } from '../../context/BetsContext';
 import { useAuth } from '../../context/AuthContext';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { Modal } from '../common/Modal';
-import { BetSelectionGroup } from '../bets/BetSelectionGroup';
 import { DateNavigation, formatDateDisplay } from './DateNavigation';
 import { SingleBetCard } from './SingleBetCard';
 import { ParlayCard } from './ParlayCard';
 import { AvailableBetsSection } from './AvailableBetsSection';
+import { hasGameStarted } from '@shared/utils/game';
+import { useNow } from '../../hooks/useNow';
 import { getTeamName, formatResolvedBetText, formatTime, getSportEmoji, getTodayDateString, getTimezoneOffset, formatSelectionText } from '../../utils/formatting';
 import type { Parlay, ParlaySelection, HistoricalGame, BetSelection } from '../../interfaces';
 
@@ -20,13 +21,15 @@ interface BetSelectionWithCreatedAt extends BetSelection {
 
 export function MyBetsSection() {
   const { refreshUser } = useAuth();
-  const { activeParlay, setActiveParlay, isParlayBuilderOpen, setIsParlayBuilderOpen } = useParlay();
-  const { refreshTrigger, selectedDate: contextSelectedDate, setSelectedDate } = useBets();
+  const { activeParlay, setActiveParlay, refreshActiveParlay, isParlayBuilderOpen, setIsParlayBuilderOpen } = useParlay();
+  const { refreshTrigger, triggerRefresh, selectedDate: contextSelectedDate, setSelectedDate, setMyPicks } = useBets();
+  const now = useNow();
   const [selections, setSelections] = useState<BetSelectionWithCreatedAt[]>([]);
   const [parlays, setParlays] = useState<Parlay[]>([]);
   const [loading, setLoading] = useState(true);
   /** Something that could not be done, shown until it is closed */
   const [notice, setNotice] = useState<string | null>(null);
+  const latestRequest = useRef(0);
   const [error, setError] = useState<{message: string, code: string} | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -43,21 +46,25 @@ export function MyBetsSection() {
   // The day shown, shared with TodaysBetsSection - default to today
   const selectedDate = contextSelectedDate ?? getTodayDateString();
   
-  // Initialize context on mount
-  useEffect(() => {
-    setSelectedDate(getTodayDateString());
-  }, []);
   
 
   useEffect(() => {
-    // Only refresh if builder is closed, or if it's a non-parlay operation (like delete)
-    // This prevents UI updates while user is building a parlay
-    if (!isParlayBuilderOpen) {
-      fetchMyData();
-    }
+    fetchMyData();
   }, [refreshTrigger, isParlayBuilderOpen, selectedDate]);
 
+  // Tell the list below which picks are the player's own
+  useEffect(() => {
+    setMyPicks([
+      ...selections.map((s) => ({ selectionId: s.id, betId: s.betId, side: s.selectedSide, parlayId: null })),
+      ...parlays.flatMap((p) =>
+        p.selections.map((s) => ({ selectionId: s.id, betId: s.bet.id, side: s.selectedSide, parlayId: p.id }))
+      ),
+    ]);
+  }, [selections, parlays]);
+
   const fetchMyData = async () => {
+    const request = ++latestRequest.current;
+    const outdated = () => request !== latestRequest.current; // another day was opened meanwhile
     refreshUser(); // A settled pick or a parlay taken apart changes the streak too
     // Don't set loading to true if we already have data - prevents jump
     const isInitialLoad = selections.length === 0 && parlays.length === 0;
@@ -67,7 +74,12 @@ export function MyBetsSection() {
     setError(null);
     try {
       // Fetch single bets (selections with no parlay) for the selected date
-      const selectionsResponse = await api.getMySelections(selectedDate, getTimezoneOffset());
+      const [selectionsResponse, parlaysResponse] = await Promise.all([
+        api.getMySelections(selectedDate, getTimezoneOffset()),
+        // All statuses for the selected date (not just 'building'), to view historical parlays too
+        api.getParlays(undefined, true, selectedDate, getTimezoneOffset()),
+      ]);
+      if (outdated()) return;
       if (selectionsResponse.success && selectionsResponse.data) {
         const data = selectionsResponse.data as { selections?: BetSelection[] };
         // Filter to only single bets (parlayId is null in the response, but we check status)
@@ -91,9 +103,6 @@ export function MyBetsSection() {
         setSelections([]);
       }
 
-      // Fetch parlays - show all statuses for the selected date (not just 'building')
-      // This allows viewing historical parlays (locked, won, lost, etc.)
-      const parlaysResponse = await api.getParlays(undefined, true, selectedDate, getTimezoneOffset());
       if (parlaysResponse.success && parlaysResponse.data) {
         const data = parlaysResponse.data as { parlays?: Parlay[] };
         setParlays(data.parlays || []);
@@ -112,9 +121,10 @@ export function MyBetsSection() {
         setParlays([]);
       }
 
-      // Fetch historical bets available on the selected date
-      await fetchHistoricalBets();
+      // The list below this section shows today and later
+      if (selectedDate < getTodayDateString()) await fetchHistoricalBets();
     } catch (error: any) {
+      if (outdated()) return;
       let errorCode = error?.code || '';
       const errorMessage = error?.message || 'Failed to load your picks';
       
@@ -131,7 +141,7 @@ export function MyBetsSection() {
       setSelections([]);
       setParlays([]);
     } finally {
-      setLoading(false);
+      if (!outdated()) setLoading(false);
     }
   };
 
@@ -162,10 +172,7 @@ export function MyBetsSection() {
     if (activeParlay && activeParlay.betCount === 1) {
       try {
         await api.deleteParlay(activeParlay.id);
-        // Only refresh if builder is closed (it will be after conversion)
-        if (!isParlayBuilderOpen) {
-          await fetchMyData();
-        }
+        triggerRefresh();
       } catch (err) {
         console.error('Error converting old parlay to single bet:', err);
       }
@@ -193,13 +200,9 @@ export function MyBetsSection() {
       }
 
       // If there's an existing active parlay with 1 bet, convert it back to a single bet first
-      // Note: We temporarily close the builder to allow refresh, then reopen with new parlay
       if (activeParlay && activeParlay.betCount === 1 && isParlayBuilderOpen) {
         try {
           await api.deleteParlay(activeParlay.id);
-          setIsParlayBuilderOpen(false); // Temporarily close to allow refresh
-          await fetchMyData(); // Refresh to show the converted single bet
-          // Builder will be reopened below when new parlay is set
         } catch (err) {
           console.error('Error converting old parlay to single bet:', err);
         }
@@ -211,7 +214,7 @@ export function MyBetsSection() {
         if (data.parlay) {
           setActiveParlay(data.parlay);
           setIsParlayBuilderOpen(true);
-          // Don't refresh - bet will show overlay instead
+          triggerRefresh();
         } else {
           setNotice('Failed to start parlay');
         }
@@ -234,6 +237,23 @@ export function MyBetsSection() {
     }
   };
 
+  // The parlay being built has room for this pick
+  const canAddToParlay = isParlayBuilderOpen && !!activeParlay && activeParlay.betCount < 5;
+
+  const addToParlay = async (selectionId: string, betId: string, selectedSide: string) => {
+    setStartingParlayId(selectionId);
+    try {
+      const response = await api.addSelectionToParlay(activeParlay!.id, betId, selectedSide, selectionId);
+      setActiveParlay((response.data as { parlay: Parlay }).parlay);
+      await refreshActiveParlay();
+      triggerRefresh();
+    } catch (error: any) {
+      setNotice(error.message || 'Failed to add pick to parlay');
+    } finally {
+      setStartingParlayId(null);
+    }
+  };
+
   const handleStartParlay = (selectionId: string, betId: string, selectedSide: string) => {
     // Check if this selection is already in a parlay
     const selection = selections.find(s => s.id === selectionId);
@@ -243,7 +263,9 @@ export function MyBetsSection() {
     }
 
     // Check if there's an active parlay builder open
-    if (activeParlay && isParlayBuilderOpen) {
+    if (canAddToParlay) {
+      addToParlay(selectionId, betId, selectedSide);
+    } else if (activeParlay && isParlayBuilderOpen) {
       setPendingParlayStart({ selectionId, betId, selectedSide });
       setShowNewParlayWarning(true);
     } else {
@@ -380,11 +402,11 @@ export function MyBetsSection() {
               Picks You Made for {formatDateDisplay(selectedDate)}
             </h3>
             {hasUserBets ? (
-              <div className="grid gap-3">
+              <div className="grid grid-cols-1 gap-3">
                 {allBets.map((bet) => {
                   if (bet.type === 'single') {
                     const selection = bet.data;
-                    const canModify = selection.bet.game.status === 'scheduled' && selection.status !== 'locked';
+                    const canModify = !hasGameStarted(selection.bet.game, now) && selection.status !== 'locked';
                     
                     return (
                       <SingleBetCard
@@ -397,6 +419,7 @@ export function MyBetsSection() {
                         canModify={canModify}
                         startingParlayId={startingParlayId}
                         deletingId={deletingId}
+                        canAddToParlay={canAddToParlay}
                         onStartParlay={handleStartParlay}
                         onDelete={setConfirmDeleteId}
                       />
@@ -409,6 +432,7 @@ export function MyBetsSection() {
                         formatSelectionText={formatSelectionText}
                         formatTime={formatTime}
                         getSportEmoji={getSportEmoji}
+                        inBuilder={isParlayBuilderOpen && activeParlay?.id === bet.data.id}
                         onOpenParlay={handleOpenParlay}
                       />
                     );
@@ -429,11 +453,11 @@ export function MyBetsSection() {
 
         {/* For today/future dates, show bets list normally */}
         {isTodayOrFuture && !emptyState && (
-          <div className="grid gap-3 mt-6">
+          <div className="grid grid-cols-1 gap-3 mt-6">
             {allBets.map((bet) => {
               if (bet.type === 'single') {
                 const selection = bet.data;
-                const canModify = selection.bet.game.status === 'scheduled' && selection.status !== 'locked';
+                const canModify = !hasGameStarted(selection.bet.game, now) && selection.status !== 'locked';
                 
                 return (
                   <SingleBetCard
@@ -446,6 +470,7 @@ export function MyBetsSection() {
                     canModify={canModify}
                     startingParlayId={startingParlayId}
                     deletingId={deletingId}
+                    canAddToParlay={canAddToParlay}
                     onStartParlay={handleStartParlay}
                     onDelete={setConfirmDeleteId}
                   />
@@ -458,6 +483,7 @@ export function MyBetsSection() {
                     formatSelectionText={formatSelectionText}
                     formatTime={formatTime}
                     getSportEmoji={getSportEmoji}
+                    inBuilder={isParlayBuilderOpen && activeParlay?.id === bet.data.id}
                     onOpenParlay={handleOpenParlay}
                   />
                 );
@@ -477,9 +503,8 @@ export function MyBetsSection() {
           </div>
         )}
 
-        {/* Available Bets - Only show for past/future dates (TodaysBetsSection handles today) */}
-        {/* Always show for past dates, show for future dates if games exist */}
-        {(isPastDate || (selected > today && (historicalGames.length > 0 || loadingHistorical))) && (
+        {/* Available Bets - Only for past dates (TodaysBetsSection handles today and later) */}
+        {isPastDate && (
           <div className="mt-8">
             <h3 className="text-base sm:text-lg font-semibold text-slate-300 mb-4">
               Available Picks for {formatDateDisplay(selectedDate)}

@@ -5,6 +5,7 @@ import { Footer } from '../components/layout/Footer';
 import { TodaysBetsSection } from '../components/dashboard/TodaysBetsSection';
 import { MyBetsSection } from '../components/dashboard/MyBetsSection';
 import { PendingPicksNotice } from '../components/dashboard/PendingPicksNotice';
+import { KeepsPlace } from '../components/common/KeepsPlace';
 import { ParlayBuilder } from '../components/parlay/ParlayBuilder';
 
 export function Dashboard() {
@@ -12,18 +13,17 @@ export function Dashboard() {
   const { isParlayBuilderOpen } = useParlay();
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col">
+    <div className={`min-h-screen bg-slate-950 flex flex-col transition-[padding] duration-300 ease-in-out ${
+      // Room for the parlay builder: at the side on a wide screen, at the bottom on a phone
+      isParlayBuilderOpen ? 'pb-20 lg:pb-0 lg:pr-[22rem]' : ''
+    }`}>
       <Header />
 
       {/* Parlay Builder - Sticky */}
       <ParlayBuilder />
 
       {/* Main Content */}
-      <main className={`flex-1 w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-12 mx-auto transition-[margin-right] duration-300 ease-in-out ${
-        isParlayBuilderOpen 
-          ? 'lg:mr-[22rem]' // Increase right margin when builder opens (desktop only)
-          : ''
-      }`}>
+      <main className="flex-1 w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-12 mx-auto">
         <PendingPicksNotice />
 
         {/* Streak Stats */}
@@ -58,7 +58,9 @@ export function Dashboard() {
 
         {/* My Bets Section */}
         <div className="mb-12">
-          <MyBetsSection />
+          <KeepsPlace>
+            <MyBetsSection />
+          </KeepsPlace>
         </div>
 
         {/* Today's Bets Section */}

@@ -23,7 +23,18 @@ export interface ParlayContextType {
   setIsParlayBuilderOpen: (open: boolean) => void;
 }
 
+/** One of the player's own picks on the day shown */
+export interface MyPick {
+  selectionId: string;
+  betId: string;
+  side: string;
+  /** null for a single pick */
+  parlayId: string | null;
+}
+
 export interface BetsContextType {
+  myPicks: MyPick[];
+  setMyPicks: (picks: MyPick[]) => void;
   refreshTrigger: number;
   triggerRefresh: () => void;
   selectedDate: string | null;

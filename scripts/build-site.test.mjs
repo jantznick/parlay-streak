@@ -19,6 +19,7 @@ test('the website is built for the addresses it is given', () => {
   assert.match(readFileSync(join(out, 'index.html'), 'utf8'), /fetch\(`https:\/\/a\.test\/api/);
   assert.match(readFileSync(join(out, '404.html'), 'utf8'), /href="https:\/\/b\.test\/login"/);
   assert.match(readFileSync(join(out, 'company/help.html'), 'utf8'), /mailto:support@c\.test/);
+  assert.match(readFileSync(join(out, 'components/analytics.js'), 'utf8'), /const url = '';/);
   assert.equal(spawnSync('grep', ['-rl', '%VITE_', out]).status, 1);
 });
 
