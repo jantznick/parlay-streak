@@ -37,6 +37,8 @@ export const NBA: LeagueRules = {
   fameMetric: 'points',
   famePerMetric: 1,
   matchups: MATCHUPS,
+  // In 387 games of this season these came out lower than the ten games before; rebounds, assists and team numbers did not
+  shortfall: { three_pointers_made: 0.12, free_throws_made: 0.08, points: 0.04 },
   simple: {
     points: { minAverage: 12, ask: (who, n, rival) => `Will ${who} score ${n} or more against the ${rival}?` },
     rebounds: { minAverage: 6, ask: (who, n, rival) => `Will ${who} grab ${n} or more rebounds against the ${rival}?` },

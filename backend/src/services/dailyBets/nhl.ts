@@ -36,6 +36,8 @@ export const NHL: LeagueRules = {
   fameMetric: 'fame',
   famePerMetric: 18,
   matchups: MATCHUPS,
+  // These came out lower than the ten games before, in both halves of 212 games
+  shortfall: { blocked_shots: 0.27, shots: 0.12, hits: 0.05 },
   simple: {
     shots: { minAverage: 2.2, ask: (who, n, rival) => `Will ${who} put ${n} or more shots on goal against the ${rival}?` },
     hits: { minAverage: 2.2, ask: (who, n, rival) => `Will ${who} land ${n} or more hits against the ${rival}?` },
