@@ -17,7 +17,7 @@ class ParlayStreakHeader extends HTMLElement {
                 <a href="#mechanics" class="text-gray-300 hover:text-orange-600 transition">Game Mechanics</a>
                 <a href="#leaderboards" class="text-gray-300 hover:text-orange-600 transition">Leaderboards</a>
                 <a href="#examples" class="text-gray-300 hover:text-orange-600 transition">Examples</a>
-                <a href="#todays-bets" class="text-gray-300 hover:text-orange-600 transition">Today's Bets</a>
+                <a href="#todays-picks" class="text-gray-300 hover:text-orange-600 transition">Today's Picks</a>
               </div>
               <div class="flex items-center gap-3 sm:gap-4 text-sm sm:text-base whitespace-nowrap">
                 <a href="%VITE_APP_URL%/login" class="text-gray-300 hover:text-orange-600 transition">Sign in</a>

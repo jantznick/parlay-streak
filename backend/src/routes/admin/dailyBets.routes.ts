@@ -58,7 +58,7 @@ router.post('/run', async (req: Request, res: Response, next: NextFunction) => {
     res.status(started ? 202 : 409).json(
       started
         ? { success: true, data: { running: true } }
-        : { success: false, error: { message: 'The bets are being made right now', code: 'ALREADY_RUNNING' } }
+        : { success: false, error: { message: 'The picks are being made right now', code: 'ALREADY_RUNNING' } }
     );
   } catch (error) {
     next(error);

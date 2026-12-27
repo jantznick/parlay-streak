@@ -69,13 +69,15 @@ function App() {
           
           {/* Admin Routes */}
           <Route
-            path="/admin/bets"
+            path="/admin/picks"
             element={
               <PrivateRoute>
                 <BetManagement />
               </PrivateRoute>
             }
           />
+
+          <Route path="/admin/bets" element={<Navigate to="/admin/picks" replace />} />
 
           {/* Settings Route */}
           <Route

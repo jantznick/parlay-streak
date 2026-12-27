@@ -174,19 +174,19 @@ export function AdminHome() {
     try {
       const response: any = await api.resolveBet(betId);
       if (!response.success) {
-        Alert.alert('Error', response.error?.message || 'Failed to resolve bet');
+        Alert.alert('Error', response.error?.message || 'Failed to resolve pick');
       } else {
         await fetchGames(false);
       }
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to resolve bet');
+      Alert.alert('Error', e.message || 'Failed to resolve pick');
     } finally {
       setResolvingBet(null);
     }
   };
 
   const handleDeleteBet = async (betId: string) => {
-    Alert.alert('Delete bet', 'Are you sure you want to delete this bet?', [
+    Alert.alert('Delete pick', 'Are you sure you want to delete this pick?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -195,12 +195,12 @@ export function AdminHome() {
           try {
             const response: any = await api.deleteBet(betId);
             if (!response.success) {
-              Alert.alert('Error', response.error?.message || 'Failed to delete bet');
+              Alert.alert('Error', response.error?.message || 'Failed to delete pick');
             } else {
               await fetchGames(false);
             }
           } catch (e: any) {
-            Alert.alert('Error', e.message || 'Failed to delete bet');
+            Alert.alert('Error', e.message || 'Failed to delete pick');
           }
         },
       },
@@ -239,12 +239,12 @@ export function AdminHome() {
       };
       const response: any = await api.createBet(game.id, 'COMPARISON', config);
       if (!response.success) {
-        Alert.alert('Error', response.error?.message || 'Failed to create moneyline bet');
+        Alert.alert('Error', response.error?.message || 'Failed to create winner pick');
       } else {
         await fetchGames(false);
       }
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to create moneyline bet');
+      Alert.alert('Error', e.message || 'Failed to create winner pick');
     } finally {
       setCreatingMoneyline(null);
     }
@@ -432,7 +432,7 @@ export function AdminHome() {
                           })}
                         </Text>
                         <Text className={`text-[11px] mt-1 ${isDark ? 'text-slate-500' : 'text-slate-800'}`}>
-                          {game.bets.length} bet{game.bets.length === 1 ? '' : 's'}
+                          {game.bets.length} pick{game.bets.length === 1 ? '' : 's'}
                         </Text>
                       </View>
                       <View className="items-end">
@@ -449,7 +449,7 @@ export function AdminHome() {
                           onPress={() => handleOpenCreateBets(game)}
                           className="px-3 py-1 rounded-full bg-blue-600"
                         >
-                          <Text className="text-white text-[11px] font-semibold">More bets</Text>
+                          <Text className="text-white text-[11px] font-semibold">More picks</Text>
                         </TouchableOpacity>
                       </View>
                     </TouchableOpacity>
@@ -458,7 +458,7 @@ export function AdminHome() {
                       <View className={`mt-3 border-t pt-3 space-y-2 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
                         {game.bets.length === 0 ? (
                           <Text className={`text-[11px] ${isDark ? 'text-slate-500' : 'text-slate-600'}`}>
-                            No bets yet. Use Quick ML above or the web admin to create more.
+                            No picks yet. Use Quick winner above or the web admin to create more.
                           </Text>
                         ) : (
                           game.bets

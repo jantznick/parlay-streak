@@ -80,7 +80,7 @@ const createMockSingleBet = (
   outcome: status === 'won' ? 'win' : 'loss',
   bet: {
     id: `bet-${id}`,
-    displayText: 'Single Bet Team X vs Team Y',
+    displayText: 'Single Pick Team X vs Team Y',
     betType: 'COMPARISON',
     priority: 1
   },

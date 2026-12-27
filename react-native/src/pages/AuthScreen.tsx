@@ -36,7 +36,7 @@ export function AuthScreen({ mode: propMode }: { mode?: AuthMode }) {
     'Choose a new password';
 
   const subtitle =
-    (isLogin && 'Access your bets, track your streak, and keep building parlays.') ||
+    (isLogin && 'Access your picks, track your streak, and keep building parlays.') ||
     (isRegister && 'Join Parlay Streak and start building your winning streak.') ||
     (isForgot &&
       "Enter the email associated with your account and we'll send you a reset link.") ||

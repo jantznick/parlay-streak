@@ -157,13 +157,13 @@ export function ComparisonBetForm({
       setLoading(true);
       const response: any = await api.createBet(game.id, 'COMPARISON', config);
       if (!response.success) {
-        const message = response.error?.message || 'Failed to create comparison bet.';
+        const message = response.error?.message || 'Failed to create comparison pick.';
         setError(message);
       } else {
         onSuccess();
       }
     } catch (e: any) {
-      const message = e.message || 'Failed to create comparison bet.';
+      const message = e.message || 'Failed to create comparison pick.';
       setError(message);
     } finally {
       setLoading(false);
@@ -236,7 +236,7 @@ export function ComparisonBetForm({
 
   return (
     <View className={`rounded-3xl border px-4 py-4 mb-5 space-y-4 ${isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-lg shadow-slate-900/10'} dark:shadow-none`}>
-      <Text className={`text-xs font-medium ${isDark ? 'text-slate-400' : 'text-slate-800'}`}>Comparison bet</Text>
+      <Text className={`text-xs font-medium ${isDark ? 'text-slate-400' : 'text-slate-800'}`}>Comparison pick</Text>
 
       {error && (
         <View className="bg-red-900/40 border border-red-500/70 rounded-2xl px-4 py-3">
@@ -347,7 +347,7 @@ export function ComparisonBetForm({
           className={`px-4 py-2 rounded-full ${loading ? (isDark ? 'bg-slate-700' : 'bg-slate-300') : 'bg-blue-600'} flex-row items-center justify-center`}
         >
           {loading && <ActivityIndicator size="small" color="#e5e7eb" className="mr-2" />}
-          <Text className="text-white text-xs font-semibold">{loading ? 'Creating…' : 'Create comparison bet'}</Text>
+          <Text className="text-white text-xs font-semibold">{loading ? 'Creating…' : 'Create comparison pick'}</Text>
         </TouchableOpacity>
       </View>
     </View>

@@ -79,13 +79,13 @@ export function checkBet(config: BetConfig, gameData: any): BetCheck {
       return problem('The spread is not a number with + or -.');
     }
     const key = (p: Participant) => [p?.subject_type, p?.subject_id, p?.metric, p?.time_period].join('|');
-    if (key(first) === key(second)) return problem('Both sides of the bet are the same.');
+    if (key(first) === key(second)) return problem('Both sides of the pick are the same.');
   } else if (config.type === 'THRESHOLD') {
     if (!['OVER', 'UNDER'].includes(config.operator) || !Number.isFinite(config.threshold)) {
       return problem('The over/under line is not a number.');
     }
   } else {
-    return problem('This kind of bet is not settled automatically.');
+    return problem('This kind of pick is not settled automatically.');
   }
 
   const checks = participantsOf(config).map((participant) => checkParticipant(participant, gameData));
@@ -98,9 +98,9 @@ function checkParticipant(participant: Participant, gameData: any): BetCheck {
   const name = participant?.subject_name || 'The player';
 
   if (participant?.subject_type === 'TEAM') {
-    if (!competitors.some((c: any) => String(c.team?.id) === id)) return problem("The bet's team is not in this game.");
+    if (!competitors.some((c: any) => String(c.team?.id) === id)) return problem("The pick's team is not in this game.");
   } else if (participant?.subject_type !== 'PLAYER') {
-    return problem('The bet is not about a team or a player.');
+    return problem('The pick is not about a team or a player.');
   }
 
   const isScore = participant.subject_type === 'TEAM' && participant.metric === 'points';

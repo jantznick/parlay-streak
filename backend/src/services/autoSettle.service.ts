@@ -28,7 +28,7 @@ export const CORRECTION_CHECK_AFTER_MS = 36 * 60 * 60 * 1000;
 /** Games older than this are not looked at again. */
 const CORRECTION_CHECK_UNTIL_MS = 7 * 24 * 60 * 60 * 1000;
 
-const UNREADABLE = 'The number for this bet is missing, or the play-by-play does not match the box score.';
+const UNREADABLE = 'The number for this pick is missing, or the play-by-play does not match the box score.';
 
 export interface GameDataSource {
   getGameData(sport: string, league: string, gameId: string): Promise<any>;

@@ -73,7 +73,7 @@ export async function addInsuranceToParlay(
   getInsuranceCost: (parlayValue: number, currentStreak: number) => number
 ): Promise<void> {
   if (parlay.betCount < 4) {
-    const error: any = new Error('Insurance only available for 4-5 bet parlays');
+    const error: any = new Error('Insurance only available for 4-5 pick parlays');
     error.status = 400;
     error.code = 'VALIDATION_ERROR';
     throw error;

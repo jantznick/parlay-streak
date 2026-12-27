@@ -45,7 +45,7 @@ export function TodaysBets() {
       }
     } catch (error: any) {
       console.error('Error fetching today\'s bets:', error);
-      setError(error.message || 'Failed to load bets');
+      setError(error.message || 'Failed to load picks');
       setGames([]);
     } finally {
       setLoading(false);
@@ -86,7 +86,7 @@ export function TodaysBets() {
                 Parlay Streak
               </Link>
               <span className="text-slate-400">/</span>
-              <h1 className="text-xl font-semibold text-white">Today's Bets</h1>
+              <h1 className="text-xl font-semibold text-white">Today's Picks</h1>
             </div>
             {user && (
               <div className="flex items-center gap-4">
@@ -119,12 +119,12 @@ export function TodaysBets() {
         {loading ? (
           <div className="bg-slate-900 rounded-lg p-8 text-center">
             <div className="text-4xl mb-4">⏳</div>
-            <p className="text-slate-400">Loading today's bets...</p>
+            <p className="text-slate-400">Loading today's picks...</p>
           </div>
         ) : games.length === 0 ? (
           <div className="bg-slate-900 rounded-lg p-8 text-center">
             <div className="text-4xl mb-4">📅</div>
-            <p className="text-slate-300 mb-2">No games with bets available today</p>
+            <p className="text-slate-300 mb-2">No games with picks available today</p>
             <p className="text-slate-500 text-sm mb-4">
               Check back later or browse upcoming games
             </p>
@@ -140,10 +140,10 @@ export function TodaysBets() {
             <div className="flex justify-between items-center mb-4">
               <div>
                 <h2 className="text-2xl font-bold text-white">
-                  Today's Available Bets
+                  Today's Available Picks
                 </h2>
                 <p className="text-slate-400 text-sm mt-1">
-                  {games.length} game{games.length !== 1 ? 's' : ''} with {games.reduce((sum, g) => sum + (g.bets?.length || 0), 0)} available bet{games.reduce((sum, g) => sum + (g.bets?.length || 0), 0) !== 1 ? 's' : ''}
+                  {games.length} game{games.length !== 1 ? 's' : ''} with {games.reduce((sum, g) => sum + (g.bets?.length || 0), 0)} available pick{games.reduce((sum, g) => sum + (g.bets?.length || 0), 0) !== 1 ? 's' : ''}
                 </p>
               </div>
               <div className="flex items-center gap-3">
@@ -209,7 +209,7 @@ export function TodaysBets() {
                             {sortedBets.length}
                           </div>
                           <div className="text-xs text-slate-400">
-                            available bet{sortedBets.length !== 1 ? 's' : ''}
+                            available pick{sortedBets.length !== 1 ? 's' : ''}
                           </div>
                         </div>
                       </div>
@@ -233,7 +233,7 @@ export function TodaysBets() {
                     {/* Bets List - All bets shown are available (pending) */}
                     <div className="p-6">
                       <div className="mb-4 flex items-center gap-2">
-                        <span className="text-sm font-semibold text-slate-400">Available Bets:</span>
+                        <span className="text-sm font-semibold text-slate-400">Available Picks:</span>
                         <span className="text-sm text-slate-500">({sortedBets.length})</span>
                       </div>
                       <div className="space-y-6">

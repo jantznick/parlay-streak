@@ -48,7 +48,7 @@ export async function savePendingPicks(): Promise<SavedPicks> {
       await api.selectBet(pick.betId, pick.side);
       result.saved.push(pick);
     } catch (error: any) {
-      result.failed.push({ pick, reason: error.code === 'NOT_FOUND' ? 'This bet has changed since you picked it.' : error.message });
+      result.failed.push({ pick, reason: error.code === 'NOT_FOUND' ? 'This one has changed since you picked it.' : error.message });
     }
   }
   return result;

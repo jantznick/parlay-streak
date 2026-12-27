@@ -1,5 +1,18 @@
 # Parlay Streak - Product Overview
 
+## What this is (the owner's words, 2026-12-27; read this first)
+
+> "This isn't a gambling site. This is a fun game site. It's closer to fantasy football than gambling. Outside of the name Parlay Streak there should be no mention of gambling anywhere. That's why we use points and not money."
+>
+> "It's not just over under stuff, it should be wacky fun things like one player's rebounds vs another player's three pointers or similar stuff."
+
+What follows from it:
+
+- **Say "pick", never "bet".** Not on the site, in the app, in emails or in error messages. No odds, wagers, money or gambling language either. `scripts/words.test.mjs` checks it. Names inside the code and the older design notes in `docs/` still say "bet"; that is fine.
+- **Most picks of a day are odd, playful matchups**: different statistics, different players, even different games against each other. A few simple ones ("Who wins?") stay for newcomers. Both sides should be close to a coin flip.
+- **Results come as early as they are certain.** A quarter's pick is settled when that quarter is over, and a parlay is lost at its first miss.
+- The owner's own version of the pages, the design and these documents are the spec: add to them, don't cut or replace them. A change to the rules or the design is a question first.
+
 ## The Pitch
 
 **"ESPN Streak for the Cash meets Parlay Building"**

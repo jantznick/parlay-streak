@@ -11,7 +11,7 @@ export function Footer() {
           <div className="col-span-1 md:col-span-2">
             <h3 className="text-lg font-bold text-white mb-4">Parlay Streak</h3>
             <p className="text-sm text-slate-400 mb-4">
-              Build your streak with strategic parlay betting. Compete with friends and climb the leaderboards.
+              Build your streak with strategic parlays. Compete with friends and climb the leaderboards.
             </p>
             <p className="text-xs text-slate-500">
               © {currentYear} Parlay Streak. All rights reserved.
@@ -30,11 +30,6 @@ export function Footer() {
               <li>
                 <a href={siteUrl('/legal/privacy')} className="text-sm text-slate-400 hover:text-white transition">
                   Privacy Policy
-                </a>
-              </li>
-              <li>
-                <a href={siteUrl('/legal/responsible-gaming')} className="text-sm text-slate-400 hover:text-white transition">
-                  Responsible Gaming
                 </a>
               </li>
             </ul>

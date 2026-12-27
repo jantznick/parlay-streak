@@ -85,7 +85,7 @@ export function AdminBetBuilder() {
   }, [game.id]);
 
   const handleBetCreated = () => {
-    Alert.alert('Success', 'Bet created successfully!', [
+    Alert.alert('Success', 'Pick created successfully!', [
       {
         text: 'OK',
         onPress: () => navigation.goBack(),
@@ -100,7 +100,7 @@ export function AdminBetBuilder() {
         <TouchableOpacity onPress={() => navigation.goBack()} className="pr-4 py-1">
           <Text className={`text-base ${isDark ? 'text-purple-300' : 'text-purple-600'}`}>‹ Back</Text>
         </TouchableOpacity>
-        <Text className={`text-lg font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>Bet builder</Text>
+        <Text className={`text-lg font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>Pick builder</Text>
         <View className="w-12" />
       </View>
 

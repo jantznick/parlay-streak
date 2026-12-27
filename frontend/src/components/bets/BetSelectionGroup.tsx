@@ -45,10 +45,10 @@ export function BetSelectionGroup({ bet, game, onSelectionSaved }: BetSelectionG
           onSelectionSaved();
         }
       } else {
-        setError(response.error?.message || 'Failed to save bet selection');
+        setError(response.error?.message || 'Failed to save your pick');
       }
     } catch (err: any) {
-      setError(err.message || 'Failed to save bet selection');
+      setError(err.message || 'Failed to save your pick');
     } finally {
       setLoading(false);
     }
@@ -96,14 +96,14 @@ export function BetSelectionGroup({ bet, game, onSelectionSaved }: BetSelectionG
       } else {
         const errorMsg = response.error?.message || 'Failed to start parlay';
         if (errorMsg.includes('already in a parlay')) {
-          setError('This bet is already in a parlay. Please remove it from the parlay first.');
+          setError('This pick is already in a parlay. Please remove it from the parlay first.');
         } else {
           setError(errorMsg);
         }
       }
     } catch (err: any) {
       if (err.message?.includes('already in a parlay')) {
-        setError('This bet is already in a parlay. Please remove it from the parlay first.');
+        setError('This pick is already in a parlay. Please remove it from the parlay first.');
       } else {
         setError(err.message || 'Failed to start parlay');
       }
@@ -148,13 +148,13 @@ export function BetSelectionGroup({ bet, game, onSelectionSaved }: BetSelectionG
             onSelectionSaved();
           }
         } else {
-          setError('Failed to add bet to parlay');
+          setError('Failed to add pick to parlay');
         }
       } else {
-        setError(response.error?.message || 'Failed to add bet to parlay');
+        setError(response.error?.message || 'Failed to add pick to parlay');
       }
     } catch (err: any) {
-      setError(err.message || 'Failed to add bet to parlay');
+      setError(err.message || 'Failed to add pick to parlay');
     } finally {
       setLoading(false);
     }
@@ -185,7 +185,7 @@ export function BetSelectionGroup({ bet, game, onSelectionSaved }: BetSelectionG
         </div>
         <div className="px-4 py-3 bg-slate-700/50 border border-slate-600 rounded-lg text-center">
           <p className="text-slate-300 text-sm mb-2">
-            Sign up to select bets and build your streak!
+            Sign up to make picks and build your streak!
           </p>
           <Link
             to="/"
@@ -232,7 +232,7 @@ export function BetSelectionGroup({ bet, game, onSelectionSaved }: BetSelectionG
               }
             `}
           >
-            {loading ? 'Saving...' : 'Save Bet'}
+            {loading ? 'Saving...' : 'Save Pick'}
           </button>
           {isParlayBuilderOpen && activeParlay ? (
             <button
@@ -269,7 +269,7 @@ export function BetSelectionGroup({ bet, game, onSelectionSaved }: BetSelectionG
       {/* Success Message */}
       {saved && (
         <div className="px-4 py-2 bg-green-900/30 border border-green-800 rounded-lg text-green-400 text-sm text-center">
-          Bet saved! You can add it to a parlay later.
+          Pick saved! You can add it to a parlay later.
         </div>
       )}
 
@@ -283,7 +283,7 @@ export function BetSelectionGroup({ bet, game, onSelectionSaved }: BetSelectionG
       {/* Game Started Warning */}
       {gameStarted && (
         <div className="px-4 py-2 bg-yellow-900/30 border border-yellow-800 rounded-lg text-yellow-400 text-sm text-center">
-          Game has started - bets can no longer be selected
+          Game has started - picks can no longer be made
         </div>
       )}
 

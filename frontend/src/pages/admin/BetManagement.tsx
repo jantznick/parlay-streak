@@ -238,10 +238,10 @@ export function BetManagement() {
         setDeletingBet(null);
         await fetchGames();
       } else {
-        setError(response.error?.message || 'Failed to delete bet');
+        setError(response.error?.message || 'Failed to delete pick');
       }
     } catch (error: any) {
-      setError(error.message || 'Failed to delete bet');
+      setError(error.message || 'Failed to delete pick');
     }
   };
 
@@ -260,7 +260,7 @@ export function BetManagement() {
         // Extract detailed error message
         const errorCode = response.error?.code;
         const errorDetails = response.error as any; // Type assertion for additional error properties
-        let errorMessage = response.error?.message || 'Failed to resolve bet';
+        let errorMessage = response.error?.message || 'Failed to resolve pick';
         
         // Add more context for specific error codes
         if (errorCode === 'GAME_NOT_STARTED') {
@@ -269,12 +269,12 @@ export function BetManagement() {
             errorMessage = `Game has not started yet. ${timeUntilStart > 0 ? `Starts in ${timeUntilStart} minutes.` : 'Game is scheduled to start soon.'}`;
           }
         } else if (errorCode === 'ALREADY_RESOLVED') {
-          errorMessage = `Bet is already resolved with outcome: ${errorDetails?.currentOutcome || 'unknown'}`;
+          errorMessage = `Pick is already resolved with outcome: ${errorDetails?.currentOutcome || 'unknown'}`;
         } else if (errorCode === 'GAME_INVALID_STATUS') {
-          errorMessage = `Cannot resolve bet: Game is ${errorDetails?.gameStatus || 'in an invalid state'}`;
+          errorMessage = `Cannot resolve pick: Game is ${errorDetails?.gameStatus || 'in an invalid state'}`;
         } else if (errorCode === 'RESOLUTION_FAILED') {
           // Keep the detailed reason from the resolution function
-          errorMessage = response.error?.message || 'Bet cannot be resolved at this time';
+          errorMessage = response.error?.message || 'Pick cannot be resolved at this time';
         } else if (errorCode === 'GAME_DATA_FETCH_FAILED') {
           errorMessage = `Failed to fetch game data: ${errorDetails?.details || 'Unable to retrieve latest game statistics'}`;
         }
@@ -282,7 +282,7 @@ export function BetManagement() {
         setError(errorMessage);
       }
     } catch (error: any) {
-      setError(error.message || 'Failed to resolve bet');
+      setError(error.message || 'Failed to resolve pick');
     } finally {
       setResolvingBet(null);
     }
@@ -333,10 +333,10 @@ export function BetManagement() {
         // Refresh games to show the new bet
         await fetchGames();
       } else {
-        setError(response.error?.message || 'Failed to create moneyline bet');
+        setError(response.error?.message || 'Failed to create winner pick');
       }
     } catch (error: any) {
-      setError(error.message || 'Failed to create moneyline bet');
+      setError(error.message || 'Failed to create winner pick');
     } finally {
       setCreatingMoneyline(null);
     }
@@ -394,7 +394,7 @@ export function BetManagement() {
               : g
           )
         );
-        setError(response.error?.message || 'Failed to reorder bets');
+        setError(response.error?.message || 'Failed to reorder picks');
       }
     } catch (error: any) {
       // Revert on error
@@ -405,14 +405,14 @@ export function BetManagement() {
             : g
         )
       );
-      setError(error.message || 'Failed to reorder bets');
+      setError(error.message || 'Failed to reorder picks');
     }
   };
 
 
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col">
-      <Header title="Admin: Bet Management" />
+      <Header title="Admin: Pick Management" />
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8">
@@ -521,11 +521,11 @@ export function BetManagement() {
       {/* Delete Confirmation Modal */}
       <ConfirmModal
         isOpen={!!deletingBet}
-        title="Delete Bet"
+        title="Delete Pick"
         message={
           deletingBet?.bet.source === 'auto'
-            ? 'Delete this bet? The app will not make it again. Picks players made on it are deleted too.'
-            : 'Are you sure you want to delete this bet? Picks players made on it are deleted too.'
+            ? "Delete this pick? The app will not make it again. Players' choices on it are deleted too."
+            : "Are you sure you want to delete this pick? Players' choices on it are deleted too."
         }
         confirmText="Delete"
         cancelText="Cancel"

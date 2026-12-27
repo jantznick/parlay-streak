@@ -50,7 +50,7 @@
                 </span>
             </h1>
             <p class="text-xl md:text-2xl text-slate-300 mb-8 max-w-3xl mx-auto">
-                Make smart picks on live sporting events from around the world. Play it safe with single bets or combine multiple picks into parlays for bigger gains. Watch your streak grow in real-time.
+                Make smart picks on live sporting events from around the world. Play it safe with single picks or combine several into parlays for bigger gains. Watch your streak grow in real-time.
             </p>
             <div class="mb-8 inline-flex items-center gap-2 px-4 py-2 bg-slate-800/50 rounded-lg border border-slate-700/50">
                 <span class="text-2xl">🌍</span>
@@ -89,7 +89,7 @@
                         <div class="text-5xl font-bold mb-4 text-orange-600">01</div>
                         <h3 class="text-2xl font-bold mb-3">Browse Games</h3>
                         <p class="text-gray-300">
-                            Scroll through curated sporting events. Each game has featured bets and additional options.
+                            Scroll through curated sporting events. Each game has featured picks and additional options.
                         </p>
                     </div>
                 </div>
@@ -100,7 +100,7 @@
                         <div class="text-5xl font-bold mb-4 text-orange-600">02</div>
                         <h3 class="text-2xl font-bold mb-3">Build Parlays</h3>
                         <p class="text-gray-300">
-                            Combine 1-5 bets from ANY games into a parlay. Build multiple parlays simultaneously.
+                            Combine 1-5 picks from ANY games into a parlay. Build multiple parlays simultaneously.
                         </p>
                     </div>
                 </div>
@@ -149,17 +149,17 @@
                     <!-- 1 Bet -->
                     <div class="text-center p-6 bg-slate-800/50 rounded-xl border-2 border-orange-600 hover:border-orange-500 transition-all duration-200">
                         <div class="text-4xl font-bold text-orange-500 mb-2">+1</div>
-                        <div class="text-sm text-slate-300">1 Bet</div>
+                        <div class="text-sm text-slate-300">1 Pick</div>
                     </div>
                     <!-- 2 Bets -->
                     <div class="text-center p-6 bg-slate-800/50 rounded-xl border-2 border-orange-600 hover:border-orange-500 transition-all duration-200">
                         <div class="text-4xl font-bold text-orange-500 mb-2">+2</div>
-                        <div class="text-sm text-slate-300">2 Bets</div>
+                        <div class="text-sm text-slate-300">2 Picks</div>
                     </div>
                     <!-- 3 Bets -->
                     <div class="text-center p-6 bg-slate-800/50 rounded-xl border-[3px] border-orange-600 hover:border-orange-500 transition-all duration-200 shadow-md shadow-orange-600/20">
                         <div class="text-4xl font-bold text-orange-500 mb-2">+4</div>
-                        <div class="text-sm text-slate-300">3 Bets</div>
+                        <div class="text-sm text-slate-300">3 Picks</div>
                     </div>
                     <!-- 4 Bets - Insurance -->
                     <div class="relative text-center p-6 bg-gradient-to-br from-orange-900/20 to-slate-800/50 rounded-xl border-[3px] border-orange-600 hover:border-orange-500 transition-all duration-200 shadow-md shadow-orange-600/20">
@@ -169,7 +169,7 @@
                             </svg>
                         </div>
                         <div class="text-4xl font-bold text-orange-500 mb-2">+8</div>
-                        <div class="text-sm text-slate-300">4 Bets</div>
+                        <div class="text-sm text-slate-300">4 Picks</div>
                         <div class="text-xs text-orange-400 mt-1 font-semibold">Insurance Eligible</div>
                     </div>
                     <!-- 5 Bets - Insurance -->
@@ -180,12 +180,12 @@
                             </svg>
                         </div>
                         <div class="text-5xl font-bold text-orange-500 mb-2">+16</div>
-                        <div class="text-sm text-slate-300">5 Bets</div>
+                        <div class="text-sm text-slate-300">5 Picks</div>
                         <div class="text-xs text-orange-400 mt-1 font-semibold">Insurance Eligible</div>
                     </div>
                 </div>
                 <p class="text-center text-slate-300 mt-6 text-sm md:text-base">
-                    <span class="font-semibold">All bets must hit</span> to advance your streak. One miss = streak resets to 0.
+                    <span class="font-semibold">All picks must hit</span> to advance your streak. One miss = streak resets to 0.
                 </p>
             </div>
 
@@ -200,16 +200,16 @@
                 </div>
                 <h3 class="text-3xl font-bold text-white mb-4 text-center">Insurance System</h3>
                 <p class="text-lg text-slate-300 mb-8 text-center max-w-3xl mx-auto">
-                    Protect your streak by purchasing insurance on 4 or 5-bet parlays. If your parlay misses, you only lose the insurance cost instead of resetting to 0.
+                    Protect your streak by purchasing insurance on 4 or 5-pick parlays. If your parlay misses, you only lose the insurance cost instead of resetting to 0.
                 </p>
 
                 <!-- Mobile Tabs -->
                 <div class="md:hidden flex gap-2 mb-6 justify-center">
                     <button onclick="showInsuranceTable('4bet')" class="insurance-tab px-6 py-3 rounded-lg font-bold bg-orange-600 text-white transition">
-                        4-Bet Parlay
+                        4-Pick Parlay
                     </button>
                     <button onclick="showInsuranceTable('5bet')" class="insurance-tab px-6 py-3 rounded-lg font-bold bg-gray-800 text-gray-300 border-2 border-gray-700 transition">
-                        5-Bet Parlay
+                        5-Pick Parlay
                     </button>
                 </div>
 
@@ -219,10 +219,10 @@
                         <thead class="bg-gray-900 text-white">
                             <tr>
                                 <th class="px-6 py-4 text-left">Streak Level</th>
-                                <th class="px-6 py-4 text-center">4 Bet Cost</th>
-                                <th class="px-6 py-4 text-center">4 Bet Net</th>
-                                <th class="px-6 py-4 text-center">5 Bet Cost</th>
-                                <th class="px-6 py-4 text-center">5 Bet Net</th>
+                                <th class="px-6 py-4 text-center">4 Pick Cost</th>
+                                <th class="px-6 py-4 text-center">4 Pick Net</th>
+                                <th class="px-6 py-4 text-center">5 Pick Cost</th>
+                                <th class="px-6 py-4 text-center">5 Pick Net</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-700">
@@ -350,7 +350,7 @@
                     <div class="bg-gray-800 p-6 rounded-lg border-2 border-gray-700">
                         <h4 class="font-bold text-lg text-white mb-3">✓ Insurance Available</h4>
                         <ul class="space-y-2 text-gray-300">
-                            <li>• Only on 4-bet (+8) and 5-bet (+16) parlays</li>
+                            <li>• Only on 4-pick (+8) and 5-pick (+16) parlays</li>
                             <li>• Cost deducted immediately when you lock parlay</li>
                             <li>• If parlay misses, streak survives (minus insurance cost)</li>
                         </ul>
@@ -360,7 +360,7 @@
                         <ul class="space-y-2 text-gray-300">
                             <li>• Can only insure ONE parlay at a time</li>
                             <li>• After insured parlay resolves, insurance LOCKS</li>
-                            <li>• Must hit an uninsured bet/parlay to unlock again</li>
+                            <li>• Must hit an uninsured pick/parlay to unlock again</li>
                         </ul>
                     </div>
                 </div>
@@ -372,7 +372,7 @@
                     <div class="text-3xl mb-4">🎯</div>
                     <h4 class="text-xl font-bold text-white mb-3">Cross-Game Parlays</h4>
                     <p class="text-gray-300">
-                        Combine bets from any games throughout the day. Build your perfect parlay across multiple matchups.
+                        Combine picks from any games throughout the day. Build your perfect parlay across multiple matchups.
                     </p>
                 </div>
                 <div class="bg-gray-800 p-8 rounded-xl shadow-lg border-2 border-gray-700 hover:border-orange-600 transition">
@@ -469,7 +469,7 @@
                             <span class="px-3 md:px-4 py-2 bg-gray-600 text-white rounded-lg font-bold text-xs md:text-sm">Early Game (Premier League)</span>
                         </div>
                         <p class="text-base md:text-lg text-white mb-2">Pick: <span class="font-bold">Manchester United to win</span></p>
-                        <p class="text-gray-300 text-sm md:text-base mb-3">Single bet (+1)</p>
+                        <p class="text-gray-300 text-sm md:text-base mb-3">Single pick (+1)</p>
                         <div class="p-3 md:p-4 bg-gray-800 rounded-lg border-2 border-gray-600">
                             <p class="text-emerald-400 font-bold text-sm md:text-base">✓ Man United wins → Streak: 0 → 1</p>
                         </div>
@@ -481,7 +481,7 @@
                             <span class="px-3 md:px-4 py-2 bg-orange-600 text-white rounded-lg font-bold text-xs md:text-sm">Afternoon (NBA)</span>
                         </div>
                         <p class="text-base md:text-lg text-white mb-2">Picks: <span class="font-bold">Warriors to win</span> + <span class="font-bold">Curry over 25 pts</span></p>
-                        <p class="text-gray-300 text-sm md:text-base mb-3">2-bet parlay (+2) - resolves when both games finish</p>
+                        <p class="text-gray-300 text-sm md:text-base mb-3">2-pick parlay (+2) - resolves when both games finish</p>
                         <div class="p-3 md:p-4 bg-gray-800 rounded-lg border-2 border-orange-600">
                             <p class="text-emerald-400 font-bold text-sm md:text-base">✓ Parlay hits → Streak: 1 → 3</p>
                         </div>
@@ -493,7 +493,7 @@
                             <span class="px-3 md:px-4 py-2 bg-red-700 text-white rounded-lg font-bold text-xs md:text-sm">Evening (NHL)</span>
                         </div>
                         <p class="text-base md:text-lg text-white mb-2">Pick: <span class="font-bold">Maple Leafs win by 2+</span></p>
-                        <p class="text-gray-300 text-sm md:text-base mb-3">Single bet (+1)</p>
+                        <p class="text-gray-300 text-sm md:text-base mb-3">Single pick (+1)</p>
                         <div class="p-3 md:p-4 bg-gray-800 rounded-lg border-2 border-red-600">
                             <p class="text-red-400 font-bold text-sm md:text-base">✗ Leafs don't win by 2+ → Streak: 3 → 0</p>
                         </div>
@@ -519,7 +519,7 @@
                     <!-- Big Parlay with Insurance -->
                     <div class="p-4 md:p-6 bg-gray-700 rounded-xl border-2 border-gray-600">
                         <div class="mb-4">
-                            <span class="px-3 md:px-4 py-2 bg-orange-600 text-white rounded-lg font-bold text-xs md:text-sm">4-Bet Parlay with Insurance</span>
+                            <span class="px-3 md:px-4 py-2 bg-orange-600 text-white rounded-lg font-bold text-xs md:text-sm">4-Pick Parlay with Insurance</span>
                         </div>
                         <p class="text-base md:text-lg text-white mb-4">
                             4 picks across multiple games (+8 potential)
@@ -560,7 +560,7 @@
                 <div class="bg-slate-800/50 p-8 rounded-xl shadow-lg border border-slate-700 hover:border-orange-600 transition-all duration-200">
                     <h3 class="text-xl font-bold text-white mb-3">🎯 The Hedge</h3>
                     <p class="text-slate-300">
-                        Build safe single bet early, risky 5-bet parlay late. Early win cushions potential late loss.
+                        Build safe single pick early, risky 5-pick parlay late. Early win cushions potential late loss.
                     </p>
                 </div>
 
@@ -581,7 +581,7 @@
                 <div class="bg-slate-800/50 p-8 rounded-xl shadow-lg border border-slate-700 hover:border-orange-600 transition-all duration-200">
                     <h3 class="text-xl font-bold text-white mb-3">🎲 All or Nothing</h3>
                     <p class="text-slate-300">
-                        Put everything into one massive 5-bet parlay. Either climb 16+ in one day or reset to 0.
+                        Put everything into one massive 5-pick parlay. Either climb 16+ in one day or reset to 0.
                     </p>
                 </div>
 
@@ -603,27 +603,28 @@
     </section>
 
     <!-- Today's Bets -->
-    <section id="todays-bets" class="py-20 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950">
+    <span id="todays-bets"></span>
+    <section id="todays-picks" class="py-20 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="text-center mb-16">
                 <h2 class="text-4xl md:text-5xl font-bold text-white mb-4">
-                    Today's Available Bets
+                    Today's Available Picks
                 </h2>
                 <p class="text-xl text-gray-300">
-                    See what you can bet on today
+                    See what you can pick today
                 </p>
             </div>
 
             <!-- Loading State -->
             <div id="bets-loading" class="bg-slate-900 rounded-lg p-8 text-center">
                 <div class="text-4xl mb-4">⏳</div>
-                <p class="text-slate-400">Loading today's bets...</p>
+                <p class="text-slate-400">Loading today's picks...</p>
             </div>
 
             <!-- Empty State -->
             <div id="bets-empty" class="bg-slate-900 rounded-lg p-8 text-center hidden">
                 <div class="text-4xl mb-4">📅</div>
-                <p class="text-slate-300 mb-2">No games with bets available today</p>
+                <p class="text-slate-300 mb-2">No games with picks available today</p>
                 <p class="text-slate-500 text-sm">
                     Check back later or browse upcoming games
                 </p>
@@ -644,7 +645,7 @@
             </button>
             <div class="text-center mb-6">
                 <div class="text-5xl mb-4">🎯</div>
-                <h3 class="text-2xl font-bold text-white mb-2">Ready to Place Your Bet?</h3>
+                <h3 class="text-2xl font-bold text-white mb-2">Ready to Make Your Pick?</h3>
                 <p class="text-slate-400 text-sm" id="modal-bet-text"></p>
             </div>
             <div class="bg-slate-800 rounded-lg p-4 mb-6 border border-slate-700">
@@ -652,7 +653,7 @@
                 <div id="modal-bet-sides" class="flex gap-2 mt-4" role="group" aria-label="Pick a side"></div>
             </div>
             <p class="text-slate-300 text-center mb-6 text-sm">
-                Sign up to start building your winning streak and place bets on today's games!
+                Sign up to start building your winning streak and make picks on today's games!
             </p>
             <div class="space-y-3">
                 <a href="%VITE_APP_URL%/register" class="block w-full bg-gradient-to-r from-orange-600 to-red-700 text-white px-6 py-3 rounded-lg font-bold text-center hover:shadow-xl hover:shadow-orange-500/20 transition transform hover:-translate-y-0.5">
@@ -831,13 +832,13 @@
                                 </div>
                                 <div class="text-right">
                                     <div class="text-2xl font-bold text-orange-500">${game.openBets}</div>
-                                    <div class="text-xs text-slate-400">available bet${game.openBets !== 1 ? 's' : ''}</div>
+                                    <div class="text-xs text-slate-400">available pick${game.openBets !== 1 ? 's' : ''}</div>
                                 </div>
                             </div>
                         </div>
                         <div class="p-6">
                             <div class="mb-3 flex items-center gap-2">
-                                <span class="text-sm font-semibold text-slate-400">Available Bets:</span>
+                                <span class="text-sm font-semibold text-slate-400">Available Picks:</span>
                                 <span class="text-sm text-slate-500">(${sortedBets.length} of ${game.openBets})</span>
                             </div>
                             <div class="space-y-3">

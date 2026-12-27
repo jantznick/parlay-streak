@@ -66,7 +66,7 @@ export function TodaysBetsSection() {
         setGames([]);
       }
     } catch (error: any) {
-      setError(error.message || 'Failed to load bets');
+      setError(error.message || 'Failed to load picks');
       setGames([]);
     } finally {
       setLoading(false);
@@ -97,7 +97,7 @@ export function TodaysBetsSection() {
     return (
       <div className="bg-slate-900 rounded-lg p-6 sm:p-8 text-center">
         <div className="text-3xl sm:text-4xl mb-4">⏳</div>
-        <p className="text-sm sm:text-base text-slate-400">Loading today's bets...</p>
+        <p className="text-sm sm:text-base text-slate-400">Loading today's picks...</p>
       </div>
     );
   }
@@ -123,11 +123,11 @@ export function TodaysBetsSection() {
     return (
       <div className="bg-slate-900 rounded-lg p-6 sm:p-8 text-center">
         <div className="text-3xl sm:text-4xl mb-4">📅</div>
-        <p className="text-sm sm:text-base text-slate-300 mb-2">No games with bets available for {dateLabel.toLowerCase()}</p>
+        <p className="text-sm sm:text-base text-slate-300 mb-2">No games with picks available for {dateLabel.toLowerCase()}</p>
         <p className="text-xs sm:text-sm text-slate-500 mb-4">
           {selectedDate === getTodayDateString() 
             ? "Check back later or browse upcoming games"
-            : "No bets available for this date"}
+            : "No picks available for this date"}
         </p>
         <button
           onClick={fetchTodaysBets}
@@ -144,10 +144,10 @@ export function TodaysBetsSection() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-0">
         <div>
           <h2 className="text-xl sm:text-2xl font-bold text-white">
-            {dateLabel}'s Available Bets
+            {dateLabel}'s Available Picks
           </h2>
           <p className="text-slate-400 text-xs sm:text-sm mt-1">
-            {games.length} game{games.length !== 1 ? 's' : ''} with {games.reduce((sum, g) => sum + (g.bets?.length || 0), 0)} available bet{games.reduce((sum, g) => sum + (g.bets?.length || 0), 0) !== 1 ? 's' : ''}
+            {games.length} game{games.length !== 1 ? 's' : ''} with {games.reduce((sum, g) => sum + (g.bets?.length || 0), 0)} available pick{games.reduce((sum, g) => sum + (g.bets?.length || 0), 0) !== 1 ? 's' : ''}
           </p>
         </div>
         <button

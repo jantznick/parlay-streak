@@ -17,7 +17,7 @@ export function AvailableBetsSection({
   if (loading) {
     return (
       <div className="text-center text-slate-400 text-sm py-8">
-        Loading available bets...
+        Loading available picks...
       </div>
     );
   }
@@ -26,11 +26,11 @@ export function AvailableBetsSection({
     return (
       <div className="bg-slate-900 rounded-lg p-8 text-center border border-slate-800">
         <div className="text-4xl mb-4">📅</div>
-        <p className="text-slate-300 mb-2">No bets available for {formatDateDisplay(selectedDate)}</p>
+        <p className="text-slate-300 mb-2">No picks available for {formatDateDisplay(selectedDate)}</p>
         <p className="text-slate-500 text-sm">
           {isPastDate 
-            ? "There were no games with bets available on this date"
-            : "No games with bets available for this date"}
+            ? "There were no games with picks available on this date"
+            : "No games with picks available for this date"}
         </p>
       </div>
     );

@@ -5,6 +5,9 @@
 / /index.html 200
 /home /index.html 200
 
+# Pages that are gone
+/legal/responsible-gaming / 301
+
 # Ensure all HTML files are served correctly
 /legal/* /legal/:splat.html 200
 /company/* /company/:splat.html 200

@@ -21,7 +21,7 @@ export function DailyBetsPanel({ selectedDate, onSelectDate, onChanged }: DailyB
       setOverview(response.data ?? null);
       setError(null);
     } catch (err: any) {
-      setError(err.message || 'Failed to load the daily bets');
+      setError(err.message || 'Failed to load the daily picks');
     }
   }, []);
 
@@ -56,11 +56,11 @@ export function DailyBetsPanel({ selectedDate, onSelectDate, onChanged }: DailyB
     <section aria-labelledby="daily-bets-title" className="bg-slate-900 rounded-lg p-4 sm:p-6 mb-6">
       <div className="flex flex-col sm:flex-row sm:items-start gap-3 mb-4">
         <div className="flex-1">
-          <h2 id="daily-bets-title" className="text-lg sm:text-xl font-semibold text-white">Daily bets</h2>
+          <h2 id="daily-bets-title" className="text-lg sm:text-xl font-semibold text-white">Daily picks</h2>
           <p className="text-sm text-slate-400 mt-1">
             {overview.automatic
-              ? 'The app makes NBA bets for the coming week by itself, every morning and afternoon. Bets you edit or delete are left alone.'
-              : 'Making bets by itself is switched off (FEATURE_DAILY_BETS).'}
+              ? 'The app makes NBA picks for the coming week by itself, every morning and afternoon. Picks you edit or delete are left alone.'
+              : 'Making picks by itself is switched off (FEATURE_DAILY_BETS).'}
           </p>
           <p className="text-sm text-slate-400 mt-1">
             {lastRun
@@ -73,7 +73,7 @@ export function DailyBetsPanel({ selectedDate, onSelectDate, onChanged }: DailyB
           disabled={running}
           className="px-4 py-2 bg-orange-600 hover:bg-orange-700 disabled:bg-slate-700 disabled:text-slate-400 text-white rounded-lg text-sm font-medium transition whitespace-nowrap"
         >
-          {running ? 'Making bets...' : 'Make bets now'}
+          {running ? 'Making picks...' : 'Make picks now'}
         </button>
       </div>
 
