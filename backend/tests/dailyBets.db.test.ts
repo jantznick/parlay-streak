@@ -2,6 +2,7 @@
 import test, { after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { PrismaClient } from '@prisma/client';
+import { isScoreAgainstScore } from '@shared/utils/betSides';
 import { playersIn } from '../src/services/dailyBets/betRules';
 import { isRunDue, makeDailyBets } from '../src/services/dailyBets/dailyBets.service';
 import { NBA } from '../src/services/dailyBets/nba';
@@ -138,6 +139,34 @@ test('new results move an unpicked line under a new id, and never a picked one',
   const players = after.flatMap((bet) => playersIn(bet.config));
   assert.equal(new Set(players).size, players.length);
   assert.ok(after.length <= 6);
+});
+
+test('open bets of one score against the other go when nobody picked them, and are replaced; a picked one stays', options, async () => {
+  await run();
+  const old = async (externalId: string, more = {}) => {
+    // As the older version left it: the first of a game's bets, in the place of another one
+    const [first] = await betsOf(externalId);
+    const side = (id: string) => ({ subject_type: 'TEAM', subject_id: id, subject_name: `City ${id}`, metric: 'points', time_period: 'FULL_GAME' });
+    const [home, away] = externalId === 'u1' ? ['1', '2'] : externalId === 'u2' ? ['3', '4'] : ['5', '6'];
+    const config = { type: 'COMPARISON', participant_1: side(home), participant_2: side(away), operator: 'GREATER_THAN' };
+    return prisma.bet.update({ where: { id: first.id }, data: { autoKey: 'winner', betType: 'COMPARISON', config, displayText: 'Who wins?', ...more } });
+  };
+  const unpicked = await old('u1');
+  const picked = await old('u2');
+  // Its game cannot be worked out today, and it goes all the same
+  const unreadable = await old('u3', { config: { ...((await old('u3')).config as any), spread: { direction: '-', value: 4.5 } } });
+  source.brokenRosters.add('5');
+  await pick(picked.id);
+  const counts = await Promise.all(['u1', 'u2'].map(async (id) => (await betsOf(id)).length));
+
+  assert.equal(await isRunDue(prisma, later(1)), true, 'it does not wait for the afternoon');
+  await run(later(1));
+  assert.deepEqual((await prisma.bet.findMany({ where: { id: { in: [unpicked.id, picked.id, unreadable.id] } } })).map((bet) => bet.id), [picked.id]);
+  const left = (await prisma.bet.findMany()).filter((bet) => isScoreAgainstScore(bet.config));
+  assert.deepEqual(left.map((bet) => [bet.id, bet.outcome, bet.closedReason]), [[picked.id, 'pending', null]]);
+  assert.equal(await prisma.userBetSelection.count({ where: { betId: picked.id } }), 1);
+  assert.deepEqual(await Promise.all(['u1', 'u2'].map(async (id) => (await betsOf(id)).length)), counts);
+  assert.equal(await isRunDue(prisma, later(2)), false, 'a picked one does not start a run every time');
 });
 
 test("an admin's work is left alone: edited bets stay, deleted ones do not come back, added ones are not doubled", options, async () => {

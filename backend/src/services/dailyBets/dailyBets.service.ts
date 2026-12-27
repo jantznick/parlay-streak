@@ -7,6 +7,7 @@
  */
 import { Prisma, type Game, type PrismaClient } from '@prisma/client';
 import type { DailyBetsRunSummary } from '@shared/types';
+import { isScoreAgainstScore } from '@shared/utils/betSides';
 import { logger } from '../../utils/logger';
 import { saveGame } from '../gameStore';
 import type { FinishedGame, RosterPlayer, SportsDataSource } from '../sportsData';
@@ -55,6 +56,8 @@ export async function makeDailyBets(
       await wait(requestGapMs);
     }
   };
+
+  await removeScoreAgainstScore(prisma, now);
 
   let failure: unknown;
   for (const rules of leagues) {
@@ -134,6 +137,27 @@ async function makeLeagueBets(
 
   await prisma.recentGame.deleteMany({ where: { league, startTime: { lt: new Date(`${addDays(today, -rules.daysBack - KEEP_EXTRA_DAYS)}T00:00:00Z`) } } });
   summary.closed += await closeMissingGames(prisma, league, new Set(games.map((game) => game.id)), daysRead, now);
+}
+
+/** Open automatic bets of coming games that pit the two scores against each other and that nobody picked */
+async function findScoreAgainstScore(prisma: Prisma.TransactionClient, now: Date): Promise<string[]> {
+  const open = await prisma.bet.findMany({
+    where: { source: 'auto', betType: 'COMPARISON', outcome: 'pending', selections: { none: {} }, game: { startTime: { gt: now } } },
+    select: { id: true, config: true },
+  });
+  return open.filter((bet) => isScoreAgainstScore(bet.config)).map((bet) => bet.id);
+}
+
+/** An older version made these. The run that follows fills their places; a picked one stays and settles as usual. */
+async function removeScoreAgainstScore(prisma: PrismaClient, now: Date): Promise<void> {
+  const removed = await prisma.$transaction(async (tx) => {
+    const found = await findScoreAgainstScore(tx, now);
+    if (found.length === 0) return 0;
+    // From here on nobody can pick them, so look once more who did
+    await tx.$queryRaw`SELECT id FROM bets WHERE id IN (${Prisma.join(found)}) FOR UPDATE`;
+    return (await tx.bet.deleteMany({ where: { id: { in: found }, selections: { none: {} } } })).count;
+  });
+  if (removed > 0) logger.info(`Daily bets: removed ${removed} of one score against the other`);
 }
 
 async function finishRun(prisma: PrismaClient, id: string, ok: boolean, summary: DailyBetsRunSummary) {
@@ -337,7 +361,7 @@ export function lastPlannedRun(now: Date): { day: string; hour: number } {
 
 export async function isRunDue(prisma: PrismaClient, now: Date): Promise<boolean> {
   const last = await prisma.dailyBetsRun.findFirst({ where: { ok: true }, orderBy: { startedAt: 'desc' } });
-  if (!last) return true;
+  if (!last || (await findScoreAgainstScore(prisma, now)).length > 0) return true;
   const planned = lastPlannedRun(now);
   const lastDay = easternDay(last.startedAt);
   return lastDay < planned.day || (lastDay === planned.day && easternHour(last.startedAt) < planned.hour);

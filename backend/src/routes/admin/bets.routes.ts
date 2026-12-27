@@ -12,6 +12,7 @@ import { sportsData } from '../../services/sportsData';
 import { checkBet, isAutoSettleBet, isAutoSettleGame, OVERDUE_MS } from '../../services/autoSettleRules';
 import { mapEspnStatus } from '../../services/espnStatus';
 import { generateDisplayText } from './utils/betDisplayText';
+import { isScoreAgainstScore } from '@shared/utils/betSides';
 import type { BetConfig } from '../../interfaces';
 
 /** Settled bets whose numbers ESPN corrected afterwards stay on the review list this long. */
@@ -19,6 +20,8 @@ const CORRECTIONS_LISTED_MS = 14 * 24 * 60 * 60 * 1000;
 
 const router = Router();
 const prisma = new PrismaClient();
+
+const SCORE_AGAINST_SCORE = "One team's score against the other's is not a pick we make. Try a team's score against a player's number.";
 
 /**
  * @swagger
@@ -70,6 +73,8 @@ router.post('/', requireAuth, requireAdmin, requireFeature('ADMIN_BET_MANAGEMENT
         error: { message: 'Invalid bet_type. Must be COMPARISON, THRESHOLD, or EVENT', code: 'VALIDATION_ERROR' }
       });
     }
+
+    if (isScoreAgainstScore(config)) return refuse(res, 400, 'SCORE_AGAINST_SCORE', SCORE_AGAINST_SCORE);
 
     // Get game to verify it exists
     const game = await prisma.game.findUnique({
@@ -178,6 +183,7 @@ router.patch('/:betId', requireAuth, requireAdmin, requireFeature('ADMIN_BET_MAN
   try {
     const { betId } = req.params;
     const { bet_type, config, display_text_override, priority } = req.body;
+    if (isScoreAgainstScore(config)) return refuse(res, 400, 'SCORE_AGAINST_SCORE', SCORE_AGAINST_SCORE);
 
     const bet = await prisma.bet.findUnique({
       where: { id: betId }

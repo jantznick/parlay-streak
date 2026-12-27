@@ -13,6 +13,9 @@ const MATCHUPS: MatchupKind[] = [
   { key: 'faceoffs-hits', first: player('faceoffs_won'), second: player('hits'), ask: (a, b) => `Quick hands or big shoulders: more faceoff wins for ${a}, or more hits for ${b}?` },
   { key: 'shots-team-takeaways', first: player('shots'), second: team('takeaways'), ask: (a, b) => `Fire away or steal away: more shots on goal for ${a}, or more takeaways for all of ${b}?` },
   { key: 'hits-team-takeaways', first: player('hits'), second: team('takeaways'), ask: (a, b) => `Crash or snatch: more hits for ${a}, or more takeaways for all of ${b}?` },
+  { key: 'team-goals-shots', first: team('goals'), second: player('shots'), ask: (a, b) => `A whole team's goals or one man's shots: more goals for ${a} (a shootout win counts as one), or more shots on goal for ${b}?` },
+  { key: 'team-goals-hits', first: team('goals'), second: player('hits'), ask: (a, b) => `Light the lamp or rattle the glass: more goals for ${a} (a shootout win counts as one), or more hits for ${b}?` },
+  { key: 'team-goals-blocks', first: team('goals'), second: player('blocked_shots'), ask: (a, b) => `Goals or bruises: more goals for ${a} (a shootout win counts as one), or more blocked shots for ${b}?` },
   { key: 'faceoffs-team-blocks', first: player('faceoffs_won'), second: team('blocked_shots'), ask: (a, b) => `One man at the dot, a whole team in the way: more faceoff wins for ${a}, or more blocked shots for ${b}?` },
   ...perPeriod((p, nth) => ({ key: `faceoffs-team-shots-${p}`, first: player('faceoffs_won'), second: team('shots', p), ask: (a, b) => `One man, one period: does ${a} win more faceoffs all game than ${b} take shots in the ${nth} period?` })),
   ...perPeriod((p, nth) => ({ key: `faceoffs-team-hits-${p}`, first: player('faceoffs_won'), second: team('hits', p), ask: (a, b) => `Dot or boards: more faceoff wins all game for ${a}, or more hits for ${b} in the ${nth} period?` })),
@@ -27,8 +30,6 @@ export const NHL: LeagueRules = {
   league: 'nhl',
   name: 'NHL',
   scoreMetric: 'goals',
-  homeAdvantage: 0.2,
-  marginSpread: 2.6,
   daysBack: 25,
   minMinutes: 14,
   // Goals and assists: under one and a half a game for the very best
