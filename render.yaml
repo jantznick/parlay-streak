@@ -19,6 +19,10 @@ services:
         generateValue: true
       - key: CORS_ORIGIN
         value: https://app.parlaystreak.com,https://parlaystreak.com
+      - key: FRONTEND_URL
+        value: https://app.parlaystreak.com
+      - key: COOKIE_DOMAIN
+        value: .parlaystreak.com
       # Add these manually in Render dashboard:
       # - RESEND_API_KEY
       # - ADMIN_EMAILS
@@ -34,6 +38,8 @@ services:
     envVars:
       - key: VITE_API_URL
         value: https://api.parlaystreak.com
+      - key: VITE_SITE_URL
+        value: https://parlaystreak.com
       # Note: NODE_ENV should NOT be set to production for frontend builds
       # as it causes npm to skip devDependencies needed for the build
 
@@ -41,9 +47,15 @@ services:
   - type: web
     name: parlay-streak-marketing
     env: static
-    rootDir: public
-    buildCommand: echo "No build needed for static site"
-    staticPublishPath: .
+    buildCommand: node scripts/build-site.mjs dist-site
+    staticPublishPath: dist-site
+    envVars:
+      - key: VITE_API_URL
+        value: https://api.parlaystreak.com
+      - key: VITE_APP_URL
+        value: https://app.parlaystreak.com
+      - key: VITE_CONTACT_DOMAIN
+        value: parlaystreak.com
 
 databases:
   - name: parlay-streak-db

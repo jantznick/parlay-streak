@@ -49,3 +49,4 @@ postgres_data/
 backend/data/rosters/
 
 sample*.json
+dist-site/

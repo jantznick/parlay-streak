@@ -3,6 +3,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import * as Linking from 'expo-linking';
+import Constants from 'expo-constants';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import './global.css';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
@@ -57,7 +58,7 @@ function RootNavigator() {
   }
 
   const linking = {
-    prefixes: ['parlaystreak://', 'https://parlaystreak.com'],
+    prefixes: ['parlaystreak://', Constants.expoConfig?.extra?.siteUrl].filter(Boolean) as string[],
     config: {
       screens: {
         AuthStack: {

@@ -1,4 +1,5 @@
 import { logger } from './logger';
+import { appUrl } from '../config/addresses';
 
 /**
  * Development Email Service
@@ -154,7 +155,7 @@ async function sendProductionWelcomeEmail(email: string, username: string): Prom
             <p style="color: #4b5563; font-size: 16px;">Thank you for joining Parlay Streak! We're excited to have you on board.</p>
             <p style="color: #4b5563; font-size: 16px;">Start building your streak by creating parlays and competing with friends. The longer your streak, the more points you earn!</p>
             <div style="text-align: center; margin: 30px 0;">
-              <a href="${process.env.CORS_ORIGIN || 'http://localhost:5173'}/dashboard" 
+              <a href="${appUrl('/')}" 
                  style="display: inline-block; background: linear-gradient(to right, #ea580c, #dc2626); 
                         color: white; padding: 14px 28px; text-decoration: none; 
                         border-radius: 8px; font-weight: bold; font-size: 16px;">
@@ -176,7 +177,7 @@ async function sendProductionWelcomeEmail(email: string, username: string): Prom
         </body>
         </html>
       `,
-      text: `Welcome to Parlay Streak!\n\nWelcome, ${username}!\n\nThank you for joining Parlay Streak! We're excited to have you on board.\n\nStart building your streak by creating parlays and competing with friends. The longer your streak, the more points you earn!\n\nGo to Dashboard: ${process.env.CORS_ORIGIN || 'http://localhost:5173'}/dashboard\n\nWhat's next?\n- Browse today's available bets\n- Create your first parlay\n- Build your streak and climb the leaderboard\n\nIf you have any questions, feel free to reach out to our support team.`,
+      text: `Welcome to Parlay Streak!\n\nWelcome, ${username}!\n\nThank you for joining Parlay Streak! We're excited to have you on board.\n\nStart building your streak by creating parlays and competing with friends. The longer your streak, the more points you earn!\n\nGo to Dashboard: ${appUrl('/')}\n\nWhat's next?\n- Browse today's available bets\n- Create your first parlay\n- Build your streak and climb the leaderboard\n\nIf you have any questions, feel free to reach out to our support team.`,
     });
 
     logger.info(`Welcome email sent to ${email} via Resend`);

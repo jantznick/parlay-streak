@@ -13,11 +13,13 @@ This directory contains the static marketing site for Parlay Streak.
 3. **Configure the Static Site**:
    - **Name**: `parlay-streak-marketing` (or your preferred name)
    - **Branch**: `main` (or your default branch)
-   - **Root Directory**: `public`
-   - **Build Command**: Leave empty or use `echo "No build needed"`
-   - **Publish Directory**: `.` (current directory, which is `public`)
+   - **Root Directory**: empty (the repo)
+   - **Build Command**: `node scripts/build-site.mjs dist-site`
+   - **Publish Directory**: `dist-site`
 
-4. **Environment Variables**: None needed for static site
+4. **Environment Variables** (read when the site is built; a missing one stops the build):
+   - `VITE_API_URL`: the API, `VITE_APP_URL`: the app
+   - `VITE_CONTACT_DOMAIN`: the domain of the contact addresses (support@...)
 
 5. **Click "Create Static Site"**
 
@@ -30,9 +32,9 @@ If you're using the `render.yaml` file in the root directory, the marketing site
 - type: web
   name: parlay-streak-marketing
   env: static
-  rootDir: public
-  buildCommand: echo "No build needed for static site"
-  staticPublishPath: .
+  buildCommand: node scripts/build-site.mjs dist-site
+  staticPublishPath: dist-site
+  # envVars: VITE_API_URL, VITE_APP_URL, VITE_CONTACT_DOMAIN
 ```
 
 When you push to your repository, Render will automatically detect and deploy the static site.
@@ -49,5 +51,5 @@ After deployment, you can add a custom domain:
 
 - The `_redirects` file ensures proper routing for all pages
 - All HTML files are in the `public/` directory
-- The site uses Tailwind CSS via CDN, so no build step is required
+- The site uses Tailwind CSS via CDN; the build step only copies the pages and fills in the addresses
 

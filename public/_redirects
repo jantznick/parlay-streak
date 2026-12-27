@@ -3,6 +3,7 @@
 
 # Redirect root to index.html
 / /index.html 200
+/home /index.html 200
 
 # Ensure all HTML files are served correctly
 /legal/* /legal/:splat.html 200

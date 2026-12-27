@@ -131,16 +131,12 @@ export interface SampleGame {
   homeTeam: string;
   awayTeam: string;
   startTime: string;
-  status: string;
-  metadata: { apiData: { teams: { home: { id: string }; away: { id: string } } } };
+  openBets: number; // all the bets that can be picked, not only the ones shown
   bets: Array<{
     id: string;
-    betType: string;
     displayText: string;
-    config: any;
     priority: number;
-    hint: string | null;
-    level: string | null; // 'even' or 'easier'
+    sides: Array<{ value: string; label: string }>;
   }>;
 }
 

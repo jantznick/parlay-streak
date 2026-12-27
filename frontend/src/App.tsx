@@ -5,7 +5,7 @@ import { BetsProvider } from './context/BetsContext';
 import { Login } from './pages/Login';
 import { Register } from './pages/Register';
 import { Dashboard } from './pages/Dashboard';
-import { Home } from './pages/Home';
+import { FrontPage } from './pages/FrontPage';
 import { VerifyMagicLink } from './pages/VerifyMagicLink';
 import { VerifyEmail } from './pages/VerifyEmail';
 import { ForgotPassword } from './pages/ForgotPassword';
@@ -61,7 +61,7 @@ function App() {
           <Route
             path="/"
             element={
-              <PrivateRoute visitors={<Home />}>
+              <PrivateRoute visitors={<FrontPage />}>
                 <Dashboard />
               </PrivateRoute>
             }

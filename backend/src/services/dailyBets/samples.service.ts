@@ -1,6 +1,7 @@
 /** The few real, open bets the home page shows to visitors who are not signed in. */
 import type { PrismaClient } from '@prisma/client';
 import type { SampleGame } from '@shared/types';
+import { getBetSideLabels } from '@shared/utils/betSides';
 import { easternDay } from './easternDay';
 
 export const SAMPLE_BETS = 4;
@@ -56,21 +57,16 @@ export async function getSampleGames(prisma: PrismaClient, now: Date = new Date(
 
   return games
     .filter((game) => chosen.has(game.id))
-    .map((game) => {
-      const teams = (game.metadata as any)?.apiData?.teams;
-      return {
-        id: game.id,
-        sport: game.sport,
-        homeTeam: game.homeTeam,
-        awayTeam: game.awayTeam,
-        startTime: game.startTime.toISOString(),
-        status: game.status,
-        // The part of the saved game that tells which side is which team
-        metadata: { apiData: { teams: { home: { id: teams?.home?.id }, away: { id: teams?.away?.id } } } },
-        bets: chosen.get(game.id)!.map((bet) => ({
-          id: bet.id, betType: bet.betType, displayText: bet.displayText, config: bet.config, priority: bet.priority,
-          hint: bet.hint, level: bet.level,
-        })),
-      };
-    });
+    .map((game) => ({
+      id: game.id,
+      sport: game.sport,
+      homeTeam: game.homeTeam,
+      awayTeam: game.awayTeam,
+      startTime: game.startTime.toISOString(),
+      openBets: game.bets.length,
+      bets: chosen.get(game.id)!.map((bet) => {
+        const { side1, side2 } = getBetSideLabels(bet, game);
+        return { id: bet.id, displayText: bet.displayText, priority: bet.priority, sides: [side1, side2] };
+      }),
+    }));
 }

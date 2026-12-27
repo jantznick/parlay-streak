@@ -59,11 +59,13 @@ For production, you'll need to:
 2. **Configure App Links (Android)** - Set up Digital Asset Links on your website
 3. **Update Backend** - Modify the magic link email to use the app scheme:
    - Development: `parlaystreak://auth/verify?token=TOKEN`
-   - Production: `https://parlaystreak.com/auth/verify?token=TOKEN` (will redirect to app if installed)
+   - Production: `<EXPO_PUBLIC_SITE_URL>/auth/verify?token=TOKEN` (will redirect to app if installed)
 
 The app is configured to handle both:
+The addresses are set when the app is built: `EXPO_PUBLIC_SITE_URL` and `EXPO_PUBLIC_API_URL` (`app.config.js`).
+
 - Custom scheme: `parlaystreak://auth/verify?token=...`
-- Universal/App links: `https://parlaystreak.com/auth/verify?token=...`
+- Universal/App links: `<EXPO_PUBLIC_SITE_URL>/auth/verify?token=...`
 
 ## 📁 Project Structure
 

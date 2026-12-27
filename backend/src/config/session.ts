@@ -24,7 +24,7 @@ export const sessionConfig: session.SessionOptions = {
     httpOnly: true, // Prevent client-side JS from accessing cookie
     maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax', // 'none' required for cross-subdomain cookies in production
-    domain: process.env.NODE_ENV === 'production' ? '.parlaystreak.com' : undefined, // Allow cookies across subdomains in production
+    domain: process.env.COOKIE_DOMAIN || undefined, // Set it to share the cookie across subdomains; without it, only this host
     path: '/', // Ensure cookie is available for all paths
   },
   // Add rolling to refresh cookie on activity
