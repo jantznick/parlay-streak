@@ -3,7 +3,7 @@ import { join } from 'path';
 import { METRIC_SOURCES } from '@shared/config/sports/basketball';
 import type { TimePeriod } from '@shared/types/bets';
 
-export type FixtureName = 'final' | 'final-overtime' | 'postponed' | 'scheduled' | 'nhl-shootout';
+export type FixtureName = 'final' | 'final-overtime' | 'postponed' | 'scheduled' | 'nhl-shootout' | 'nfl-tie';
 
 /**
  * A real ESPN game summary, cut down to the parts settling reads. A fresh copy each time.

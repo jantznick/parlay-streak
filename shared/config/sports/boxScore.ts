@@ -27,14 +27,18 @@ export interface BoxRules {
   periods: Partial<Record<TimePeriod, number[]>>;
   /** ESPN's number for the play that ends a period */
   endPeriodPlay: string;
+  /** Tables use the same names for different things: a passer's interceptions and a defender's */
+  prefixTables?: boolean;
+  /** A listed player without a number did none of it, instead of the number being unknown */
+  missingIsZero?: boolean;
   minutes: (stats: Record<string, string>) => number | null;
   participation: (player: BoxPlayer | undefined, all: BoxPlayer[]) => ReturnType<BoxReader['participation']>;
 }
 
-/** "17" or one half of "9-22". Anything else is null, never 0. */
+/** "17", "-3", or one half of "9-22" or "23/37". Anything else is null, never 0. */
 export function readNumber(value: unknown, part?: 0 | 1): number | null {
-  const text = part === undefined ? String(value ?? '') : String(value ?? '').split('-')[part] ?? '';
-  return /^\d+$/.test(text) ? Number(text) : null;
+  const text = part === undefined ? String(value ?? '') : String(value ?? '').split(/[-/]/)[part] ?? '';
+  return /^-?\d+$/.test(text) ? Number(text) : null;
 }
 
 export function getCompetitor(gameData: any, teamId: string): any {
@@ -49,22 +53,26 @@ export function makeBoxReader(rules: BoxRules): BoxReader {
 
   /** One line per listed player: the team, the player's id and the box score values by key. */
   function players(gameData: any): BoxPlayer[] {
-    return (gameData?.boxscore?.players || []).flatMap((group: any) =>
+    const lines = (gameData?.boxscore?.players || []).flatMap((group: any) =>
       (group.statistics || []).flatMap((table: any) =>
-        (table?.athletes || []).map((line: any) => {
-          const stats = Object.fromEntries((line.stats || []).map((value: any, i: number) => [table.keys?.[i], value]));
-          return {
-            id: String(line.athlete?.id),
-            name: line.athlete?.displayName || '',
-            teamId: String(group.team?.id),
-            group: table.name ?? '',
-            didNotPlay: line.didNotPlay === true,
-            stats,
-            minutes: rules.minutes(stats),
-          };
-        })
+        (table?.athletes || []).map((line: any) => ({ line, table, teamId: String(group.team?.id) }))
       )
     );
+    const byId = new Map<string, BoxPlayer>();
+    for (const { line, table, teamId } of lines) {
+      const id = String(line.athlete?.id);
+      const prefix = rules.prefixTables ? `${table.name}.` : '';
+      const stats = Object.fromEntries((line.stats || []).map((value: any, i: number) => [`${prefix}${table.keys?.[i]}`, value]));
+      const known = byId.get(`${teamId} ${id}`);
+      if (known) {
+        Object.assign(known.stats, stats);
+        continue;
+      }
+      byId.set(`${teamId} ${id}`, {
+        id, teamId, stats, name: line.athlete?.displayName || '', group: table.name ?? '', didNotPlay: line.didNotPlay === true, minutes: null,
+      });
+    }
+    return [...byId.values()].map((player) => ({ ...player, minutes: rules.minutes(player.stats) }));
   }
 
   const numberOf = (player: BoxPlayer | undefined, metric: string) =>
@@ -76,10 +84,16 @@ export function makeBoxReader(rules: BoxRules): BoxReader {
 
   function fullGame(gameData: any, id: string, type: SubjectType, metric: string): number | null {
     const source = sources[metric];
-    if (type === 'PLAYER') return source ? numberOf(having(players(gameData), metric).find((p) => p.id === String(id)), metric) : null;
+    if (type === 'PLAYER') {
+      const player = players(gameData).find((p) => p.id === String(id));
+      if (!source || !player) return null;
+      return rules.missingIsZero && !(source.playerKey in player.stats) ? 0 : numberOf(player, metric);
+    }
     if (metric === scoreMetric) return readNumber(getCompetitor(gameData, id)?.score);
     if (!source.teamKey) {
-      const sum = total(having(players(gameData), metric).filter((p) => p.teamId === String(id)), metric);
+      const own = having(players(gameData), metric).filter((p) => p.teamId === String(id));
+      if (own.length === 0 && rules.missingIsZero) return 0;
+      const sum = total(own, metric);
       return Number.isFinite(sum) ? sum : null;
     }
     const team = gameData?.boxscore?.teams?.find((t: any) => String(t.team?.id) === String(id));

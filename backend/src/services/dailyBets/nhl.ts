@@ -29,6 +29,7 @@ export const NHL: LeagueRules = {
   scoreMetric: 'goals',
   homeAdvantage: 0.2,
   marginSpread: 2.6,
+  daysBack: 25,
   minMinutes: 14,
   // Goals and assists: under one and a half a game for the very best
   fameMetric: 'fame',

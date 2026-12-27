@@ -1,6 +1,6 @@
 const NUMBERS: Record<string, string> = {
   field_goals_made: 'baskets', field_goals_attempted: 'shots', three_pointers_made: 'threes', free_throws_made: 'free throws',
-  faceoffs_won: 'faceoff wins',
+  faceoffs_won: 'faceoff wins', receptions: 'catches',
 };
 const PERIODS: Record<string, string> = {
   Q1: '1st quarter', Q2: '2nd quarter', Q3: '3rd quarter', Q4: '4th quarter', H1: '1st half', H2: '2nd half', OT: 'overtime',
