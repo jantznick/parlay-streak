@@ -2,7 +2,7 @@
  * Rules for settling bets without a person: which bets qualify, and whether a
  * game's result is certain enough to use. Pure functions, no database or network.
  *
- * Covers NBA and NHL games and every comparison and over/under bet the admin page can make: teams and
+ * Covers NBA, NHL and NFL games and every comparison and over/under bet the admin page can make: teams and
  * players, with or without a spread, for the full game, a quarter, a half or overtime.
  * Event bets and other leagues stay with the admin.
  */
@@ -16,6 +16,7 @@ import { mapEspnStatus, type GameStatus } from './espnStatus';
 export const AUTO_SETTLE_LEAGUES = [
   { sport: 'BASKETBALL', league: 'nba' },
   { sport: 'HOCKEY', league: 'nhl' },
+  { sport: 'FOOTBALL', league: 'nfl' },
 ];
 
 const MINUTE = 60 * 1000;
@@ -245,14 +246,15 @@ export function assessGame(gameData: any, game: SettleGame, now: Date): GameAsse
 
   const homeScore = parseScore(home.score);
   const awayScore = parseScore(away.score);
-  const { canEndWithoutScore, minPeriods } = getSportConfig(game.sport);
+  const { canEndWithoutScore, canTie, minPeriods } = getSportConfig(game.sport);
   if (homeScore === null || awayScore === null || (!canEndWithoutScore && (homeScore === 0 || awayScore === 0))) {
     return { kind: 'uncertain', reason: 'The final score is missing.' };
   }
-  if (homeScore === awayScore) {
+  if (homeScore === awayScore && !canTie) {
     return { kind: 'uncertain', reason: `Final score is a ${homeScore}-${awayScore} tie, which a game in this league cannot end in.` };
   }
-  if (home.winner !== homeScore > awayScore || away.winner !== awayScore > homeScore) {
+  // In a tie neither team is marked as the winner
+  if (!!home.winner !== homeScore > awayScore || !!away.winner !== awayScore > homeScore) {
     return { kind: 'uncertain', reason: 'The listed winner does not match the final score.' };
   }
   for (const [team, score] of [[home, homeScore], [away, awayScore]] as const) {

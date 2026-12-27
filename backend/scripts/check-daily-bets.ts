@@ -8,7 +8,7 @@
  */
 import { PrismaClient } from '@prisma/client';
 import { RecentForm, makeBets, type BetDraft, type LeagueRules } from '../src/services/dailyBets/betRules';
-import { DAYS_BACK, LEAGUES } from '../src/services/dailyBets/dailyBets.service';
+import { LEAGUES } from '../src/services/dailyBets/dailyBets.service';
 import { numberIn } from '../src/services/dailyBets/matchups';
 import type { FinishedGame } from '../src/services/sportsData';
 
@@ -28,7 +28,7 @@ async function check(rules: LeagueRules) {
   const seen: Array<{ kind: string; level: string; favorite: number; won: number | null }> = [];
   let gamesUsed = 0;
   for (const game of games) {
-    const before = games.filter((g) => g.startTime < game.startTime && Date.parse(game.startTime) - Date.parse(g.startTime) < DAYS_BACK * 24 * 60 * 60 * 1000);
+    const before = games.filter((g) => g.startTime < game.startTime && Date.parse(game.startTime) - Date.parse(g.startTime) < rules.daysBack * 24 * 60 * 60 * 1000);
     if (before.length === 0) continue;
     const team = (id: string) => ({ id, name: id, short: id });
     const roster = (id: string) => game.players.filter((p) => p.teamId === id).map((p) => ({ id: p.id, name: p.name, available: true }));

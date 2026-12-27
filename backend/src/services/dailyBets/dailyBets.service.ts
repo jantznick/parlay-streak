@@ -13,15 +13,15 @@ import type { FinishedGame, RosterPlayer, SportsDataSource } from '../sportsData
 import { BETS_PER_GAME, makeBets, playersIn, RecentForm, type BetDraft, type LeagueRules, type TeamInfo } from './betRules';
 import { addDays, daysBetween, easternDay, easternHour } from './easternDay';
 import { NBA } from './nba';
+import { NFL } from './nfl';
 import { NHL } from './nhl';
 
 /** One after the other. A league that fails does not stop the next. */
-export const LEAGUES: LeagueRules[] = [NBA, NHL];
+export const LEAGUES: LeagueRules[] = [NBA, NHL, NFL];
 
 export const DAYS_AHEAD = 7;
-/** Recent results are read this far back: about 12 games per team */
-export const DAYS_BACK = 25;
-const KEEP_RESULTS_DAYS = 45;
+/** Results are kept this much longer than they are used */
+const KEEP_EXTRA_DAYS = 20;
 /** Between two requests to the data source */
 const REQUEST_GAP_MS = 1000;
 /** A run starts at the first check after each of these hours, US Eastern: in the morning, and before most games */
@@ -56,7 +56,6 @@ export async function makeDailyBets(
     }
   };
 
-  const today = easternDay(now);
   let failure: unknown;
   for (const rules of leagues) {
     try {
@@ -67,7 +66,6 @@ export async function makeDailyBets(
       failure ??= error;
     }
   }
-  if (!failure) await prisma.recentGame.deleteMany({ where: { startTime: { lt: new Date(`${addDays(today, -KEEP_RESULTS_DAYS)}T00:00:00Z`) } } });
   // With no schedule at all nothing was done, so the next check tries again
   await finishRun(prisma, run.id, !failure && !summary.problems.some((problem) => problem.includes('Schedule for')), summary);
   if (failure) throw failure;
@@ -83,7 +81,7 @@ async function makeLeagueBets(
   const today = easternDay(now);
   const through = await readRecentResults(prisma, source, rules, today, ask, summary);
   summary.resultsThrough = { ...summary.resultsThrough, [league]: through };
-  const recent = await prisma.recentGame.findMany({ where: { league, startTime: { gte: new Date(`${addDays(today, -DAYS_BACK)}T00:00:00Z`) } } });
+  const recent = await prisma.recentGame.findMany({ where: { league, startTime: { gte: new Date(`${addDays(today, -rules.daysBack)}T00:00:00Z`) } } });
   const form = new RecentForm(recent.map((row) => row.data as unknown as FinishedGame), rules);
 
   const games: Game[] = [];
@@ -134,6 +132,7 @@ async function makeLeagueBets(
     }
   }
 
+  await prisma.recentGame.deleteMany({ where: { league, startTime: { lt: new Date(`${addDays(today, -rules.daysBack - KEEP_EXTRA_DAYS)}T00:00:00Z`) } } });
   summary.closed += await closeMissingGames(prisma, league, new Set(games.map((game) => game.id)), daysRead, now);
 }
 
@@ -151,12 +150,12 @@ async function finishRun(prisma: PrismaClient, id: string, ok: boolean, summary:
 async function readRecentResults(
   prisma: PrismaClient,
   source: SportsDataSource,
-  { sport, league, name }: LeagueRules,
+  { sport, league, name, daysBack }: LeagueRules,
   today: string,
   ask: Ask,
   summary: DailyBetsRunSummary
 ): Promise<string> {
-  const oldest = addDays(today, -DAYS_BACK);
+  const oldest = addDays(today, -daysBack);
   const last = await prisma.dailyBetsRun.findFirst({ where: { ok: true }, orderBy: { startedAt: 'desc' } });
   const through = (last?.summary as unknown as DailyBetsRunSummary | null)?.resultsThrough?.[league];
   // Results saved by an older version lack some numbers, and are read again once

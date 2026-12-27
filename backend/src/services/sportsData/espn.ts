@@ -2,6 +2,7 @@
  * ESPN's public pages as the data source. Its terms allow personal use only, so this is for building
  * and testing at home; a business needs another source.
  */
+import { flattenDrives } from '@shared/config/sports/football';
 import type { SportConfig } from '@shared/types/sports';
 import { ApiSportsService } from '../apiSports.service';
 import { getSportConfig } from '../betResolution.service';
@@ -29,6 +30,12 @@ const RECENT: Record<string, RecentNumbers> = {
     skipTable: 'goalies',
     fame: (stats) => Number(stats.goals) + Number(stats.assists),
   },
+  football: {
+    players: ['passing_yards', 'completions', 'rushing_yards', 'carries', 'receptions', 'receiving_yards', 'tackles', 'kicking_points', 'punts'],
+    teams: ['completions', 'carries', 'first_downs', 'punts'],
+    // Quarterbacks, runners and catchers: about 20 for a star
+    fame: (stats) => Number(stats['passing.passingYards'] ?? 0) / 13 + (Number(stats['rushing.rushingYards'] ?? 0) + Number(stats['receiving.receivingYards'] ?? 0)) / 5,
+  },
 };
 
 /** Counted the same way as settling does it */
@@ -43,6 +50,10 @@ function teamCounts(data: any, teamId: string, metrics: string[], { box, time_pe
 }
 
 export class EspnSource extends ApiSportsService implements SportsDataSource {
+  async getGameData(sport: string, league: string, gameId: string): Promise<any> {
+    return flattenDrives(await super.getGameData(sport, league, gameId));
+  }
+
   async getFinishedGame(sport: string, league: string, gameId: string): Promise<FinishedGame | null> {
     return toFinishedGame(await this.getGameData(sport, league, gameId), sport);
   }

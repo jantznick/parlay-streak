@@ -92,7 +92,7 @@ function chanceAbove(first: number[], second: number[], line: number): number {
   return (wins + 0.05 * pairs) / (1.1 * pairs);
 }
 
-const maxHeadStart = (average: number) => (average < 5 ? 1 : average < 15 ? 2 : 4);
+const maxHeadStart = (average: number) => (average < 5 ? 1 : average < 15 ? 2 : average < 40 ? 4 : 10);
 
 interface Matchup { kind: MatchupKind; first: Contender; second: Contender; line: number; chance: number; headStart: number }
 

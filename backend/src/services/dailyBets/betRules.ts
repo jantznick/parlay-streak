@@ -67,6 +67,8 @@ export interface LeagueRules {
   homeAdvantage: number;
   /** How far a result usually lands from what was expected */
   marginSpread: number;
+  /** Recent results are read this far back: about ten games per team */
+  daysBack: number;
   /** A player with fewer minutes a game is no regular */
   minMinutes: number;
   /** The best known players have the most of this */
@@ -169,11 +171,11 @@ export class RecentForm {
     return this.ratings.get(homeId)! - this.ratings.get(awayId)! + this.rules.homeAdvantage;
   }
 
-  /** "7-3" */
+  /** "7-3", or "7-2-1" with a tie */
   record(teamId: string): string {
-    const games = this.gamesOf(teamId);
-    const wins = games.filter((g) => (g.home.id === teamId) === g.home.score > g.away.score).length;
-    return `${wins}-${games.length - wins}`;
+    const margins = this.gamesOf(teamId).map((g) => (g.home.id === teamId ? 1 : -1) * (g.home.score - g.away.score));
+    const [wins, losses, ties] = [margins.filter((m) => m > 0).length, margins.filter((m) => m < 0).length, margins.filter((m) => m === 0).length];
+    return `${wins}-${losses}${ties > 0 ? `-${ties}` : ''}`;
   }
 
   /** What a team scores in a period: its own average, moved by what this opponent usually gives up */

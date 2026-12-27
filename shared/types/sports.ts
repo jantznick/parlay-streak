@@ -76,6 +76,8 @@ export interface SportConfig {
   minPeriods: number;
   /** Whether a team can finish with a score of 0 */
   canEndWithoutScore: boolean;
+  /** Whether a game can end in a tie. A pick on the winner is then a push. */
+  canTie?: boolean;
   /**
    * Get the resolution UTC time for a specific time period
    * This determines when a bet for that period was actually resolved

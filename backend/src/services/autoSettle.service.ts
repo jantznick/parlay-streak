@@ -1,5 +1,5 @@
 /**
- * Settles NBA and NHL bets by itself: a bet on a quarter, half or period when that is over, the rest after the game. Results from
+ * Settles NBA, NHL and NFL bets by itself: a bet on a quarter, half or period when that is over, the rest after the game. Results from
  * during the game are looked at again when it ends, and every result once more a day later.
  * What may be settled, and when a result is certain, is decided in autoSettleRules.ts.
  */
