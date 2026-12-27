@@ -16,6 +16,7 @@ export const openBets = (now: Date) => ({
 /** "player:123:rebounds" and "winner" are kinds; two samples of one kind are avoided */
 function kindOf(bet: { autoKey: string | null; betType: string; config: any }): string {
   const [first, , stat] = (bet.autoKey ?? bet.betType).split(':');
+  if (first === 'matchup') return (bet.autoKey ?? '').split(':')[1];
   return first === 'player' ? stat : first;
 }
 

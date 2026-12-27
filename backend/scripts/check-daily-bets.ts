@@ -9,27 +9,17 @@
 import { PrismaClient } from '@prisma/client';
 import { RecentForm, makeBets, type BetDraft } from '../src/services/dailyBets/betRules';
 import { DAYS_BACK } from '../src/services/dailyBets/dailyBets.service';
+import { numberIn } from '../src/services/dailyBets/matchups';
 import type { FinishedGame } from '../src/services/sportsData';
 
 const prisma = new PrismaClient();
-
-function numberFor(p: any, game: FinishedGame): number {
-  if (p.subject_type === 'TEAM') {
-    const team = game.home.id === p.subject_id ? game.home : game.away;
-    if (p.time_period === 'Q1') return team.quarters[0];
-    if (p.time_period === 'H1') return team.quarters[0] + team.quarters[1];
-    return team.points;
-  }
-  const player = game.players.find((x) => x.id === p.subject_id)! as any;
-  return player[p.metric === 'three_pointers_made' ? 'threes' : p.metric];
-}
 
 /** 1: the first side or "over" won, 0: the other side, null: a tie */
 function result({ config }: BetDraft, game: FinishedGame): number | null {
   const [left, right] =
     config.type === 'THRESHOLD'
-      ? [numberFor(config.participant, game), config.threshold]
-      : [numberFor(config.participant_1, game) - (config.spread?.value ?? 0), numberFor(config.participant_2, game)];
+      ? [numberIn(game, config.participant)!, config.threshold]
+      : [numberIn(game, config.participant_1)! + (config.spread?.direction === '+' ? 1 : -1) * (config.spread?.value ?? 0), numberIn(game, config.participant_2)!];
   return left === right ? null : left > right ? 1 : 0;
 }
 
@@ -49,7 +39,7 @@ async function main() {
     if (bets.length > 0) gamesUsed++;
     for (const bet of bets) {
       const outcome = result(bet, game);
-      const kind = bet.autoKey.startsWith('player') ? `${bet.autoKey.split(':')[2]} (${bet.level})` : bet.autoKey.split(':')[0];
+      const kind = bet.autoKey.startsWith('player') ? `${bet.autoKey.split(':')[2]} (${bet.level})` : bet.autoKey.startsWith('matchup') ? bet.autoKey.split(':')[1] : bet.autoKey.split(':')[0];
       const favorite = Math.max(bet.chance, 1 - bet.chance);
       // Counted from the side the numbers lean to
       seen.push({ kind, level: bet.level, favorite, won: outcome === null ? null : bet.chance >= 0.5 ? outcome : 1 - outcome });

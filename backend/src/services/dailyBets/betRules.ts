@@ -7,8 +7,11 @@
  */
 import type { ComparisonConfig, Participant, ThresholdConfig, TimePeriod } from '@shared/types/bets';
 import type { FinishedGame, RecentPlayer, RosterPlayer } from '../sportsData';
+import { makeMatchups } from './matchups';
 
 export const BETS_PER_GAME = 6;
+/** Most of a game's bets are odd matchups (matchups.ts); the others are simple ones to start with */
+const MATCHUPS = 4;
 /** Players and teams are judged by this many of their latest games. */
 const FORM_GAMES = 10;
 const MIN_GAMES = 5;
@@ -63,7 +66,7 @@ const STATS: Record<Stat, { metric: string; minAverage: number; ask: (who: strin
   threes: { metric: 'three_pointers_made', minAverage: 1.8, ask: (who, n, rival) => `Will ${who} hit ${n} or more threes against the ${rival}?` },
 };
 
-interface PlayerForm {
+export interface PlayerForm {
   id: string;
   name: string;
   side: 'home' | 'away';
@@ -341,14 +344,17 @@ export function makeBets(game: GameInput, form: RecentForm): BetDraft[] {
   const by = (stat: Stat) => free().sort((a, b) => average(b.games.map((g) => g[stat])) - average(a.games.map((g) => g[stat])));
 
   add(winnerBet(game, form));
-  // The leading scorer of one team
-  const starSide = (variant >>> 3) % 2 ? 'home' : 'away';
-  addFirst(free().filter((p) => p.side === starSide), 'points', 'even');
-  add(duelBet(free()));
-  const others: Stat[] = ['rebounds', 'assists', 'threes'];
-  const turn = (variant >>> 4) % others.length;
-  [...others.slice(turn), ...others.slice(0, turn)].some((stat) => addFirst(by(stat), stat, 'even'));
-  add(teamBet(game, form, variant));
+  const side = (key: 'home' | 'away') => ({ info: game[key], games: form.gamesOf(game[key].id), players: all.filter((p) => p.side === key) });
+  makeMatchups({ home: side('home'), away: side('away') }, variant, MATCHUPS, used).forEach(add);
+  // An easier one for whoever is new here
   addFirst(by('points'), 'points', 'easier');
+  // Simple ones fill the gaps when there were not enough good matchups
+  if (bets.length < BETS_PER_GAME) add(duelBet(free()));
+  if (bets.length < BETS_PER_GAME) add(teamBet(game, form, variant));
+  const others: Stat[] = ['rebounds', 'assists', 'threes', 'points'];
+  const turn = (variant >>> 4) % others.length;
+  for (const stat of [...others.slice(turn), ...others.slice(0, turn)]) {
+    if (bets.length < BETS_PER_GAME) addFirst(by(stat), stat, 'even');
+  }
   return bets.slice(0, BETS_PER_GAME);
 }

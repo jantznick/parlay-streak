@@ -2,6 +2,7 @@
  * What the app needs from a sports data provider. Everything that reads scores, schedules or rosters
  * goes through this, so the provider can be replaced by writing one new class (see README.md, Sports data).
  */
+import type { TimePeriod } from '@shared/types/bets';
 import type { ApiSportsGame } from '../../interfaces';
 
 export interface RecentTeam {
@@ -9,6 +10,8 @@ export interface RecentTeam {
   points: number;
   /** Points per quarter, overtime periods after the 4th */
   quarters: number[];
+  /** The team's other numbers, per metric and period. A number that does not add up is left out. */
+  counts: Record<string, Partial<Record<TimePeriod, number>>>;
 }
 
 export interface RecentPlayer {
@@ -20,6 +23,9 @@ export interface RecentPlayer {
   rebounds: number;
   assists: number;
   threes: number;
+  steals: number;
+  blocks: number;
+  freeThrows: number;
 }
 
 /** A finished game in our own shape. Players who did not play are left out. */

@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BETS_PER_GAME, makeBets, normalChance, playersIn, RecentForm, type GameInput } from '../src/services/dailyBets/betRules';
 import { addDays, daysBetween, easternDay } from '../src/services/dailyBets/easternDay';
-import { isAutoSettleBet } from '../src/services/autoSettleRules';
+import { checkBet, isAutoSettleBet } from '../src/services/autoSettleRules';
+import { getSportConfig, resolveBet } from '../src/services/betResolution.service';
+import { numberIn } from '../src/services/dailyBets/matchups';
 import { toFinishedGame, toRosterPlayers } from '../src/services/sportsData/espn';
 import { game, league, PLAYERS_PER_TEAM, roster } from './dailyBetsData';
 import { fixture } from './helpers';
@@ -29,7 +31,7 @@ test('every bet is one the app can settle by itself, with a line that cannot be 
     assert.equal(bet.betType, config.type);
     const line = config.threshold ?? config.spread?.value;
     if (line !== undefined) assert.equal(line % 1, 0.5);
-    assert.ok(bet.displayText.endsWith('?') && bet.displayText.length <= 255 && bet.hint.length <= 255);
+    assert.ok(bet.displayText.endsWith(bet.autoKey.startsWith('matchup') ? ' a tie.' : '?') && bet.displayText.length <= 255 && bet.hint.length <= 255);
     assert.ok(!/NaN|undefined|Infinity/.test(JSON.stringify(bet)));
   }
 });
@@ -51,6 +53,54 @@ test('no duplicates: a subject once per game, and a player in one bet at most', 
     const players = bets.flatMap((bet) => playersIn(bet.config));
     assert.equal(new Set(players).size, players.length);
   }
+});
+
+test('most bets of a game are odd matchups, different within a game and from game to game', () => {
+  const matchups = many.map((bets) => bets.filter((bet) => bet.autoKey.startsWith('matchup')));
+  for (const own of matchups) {
+    assert.ok(own.length >= 3, `${own.length} matchups`);
+    assert.equal(new Set(own.map((bet) => bet.autoKey.split(':')[1].replace(/-Q\d$/, ''))).size, own.length);
+  }
+  assert.ok(new Set(matchups.flat().map((bet) => bet.autoKey.split(':')[1])).size >= 12);
+  for (const bet of matchups.flat()) {
+    const { participant_1: a, participant_2: b, spread } = bet.config as any;
+    assert.notEqual(`${a.metric} ${a.time_period}`, `${b.metric} ${b.time_period}`);
+    assert.notEqual(a.subject_id.split('-')[0], b.subject_id.split('-')[0]);
+    // The sentence about the tie and the head start says what the config does
+    const helped = spread.direction === '+' ? a : b;
+    const name = helped.subject_type === 'TEAM' ? `The ${helped.subject_name.replace('City ', 'Team')}` : helped.subject_name;
+    const headStart = spread.value - 0.5;
+    assert.match(bet.displayText, new RegExp(`\\? ${name} (starts? ${headStart} up and )?wins? a tie\\.$`));
+    assert.equal(/ up and /.test(bet.displayText), headStart > 0);
+    assert.ok(headStart <= 4 && Math.abs(bet.chance - 0.5) <= 0.08);
+  }
+});
+
+test('matchups on a real game are settled by the numbers they were made from, and void if someone sits out', () => {
+  const data = fixture('final-overtime');
+  const real = toFinishedGame(data)!;
+  const team = (side: 'home' | 'away') => ({ id: real[side].id, name: side, short: side });
+  const past = Array.from({ length: 8 }, (_, i) => ({ ...real, id: `p${i}`, startTime: `2025-01-${10 + i}T00:00:00.000Z` }));
+  const rosterOf = (id: string) => real.players.filter((p) => p.teamId === id).map((p) => ({ id: p.id, name: p.name, available: true }));
+  let checked = 0;
+  for (let i = 0; i < 20; i++) {
+    const history = past.map((g, k) => ({ ...g, players: g.players.map((p) => ({ ...p, rebounds: p.rebounds + (k % 3), assists: p.assists + (k % 2), threes: p.threes + (k % 4) })) }));
+    const bets = makeBets({ externalId: `r${i}`, home: team('home'), away: team('away'), rosters: { home: rosterOf(real.home.id), away: rosterOf(real.away.id) } }, new RecentForm(history));
+    for (const { config } of bets.filter((bet) => bet.autoKey.startsWith('matchup'))) {
+      assert.deepEqual(checkBet(config, data), { kind: 'ok' });
+      const { participant_1: a, participant_2: b, spread } = config as any;
+      const margin = numberIn(real, a)! - numberIn(real, b)! + (spread.direction === '+' ? spread.value : -spread.value);
+      assert.equal(resolveBet(config, data, getSportConfig('BASKETBALL')).outcome, margin > 0 ? 'win' : 'loss');
+      checked++;
+    }
+  }
+  assert.ok(checked > 10, `${checked} checked`);
+
+  const benched = data.boxscore.players.flatMap((group: any) => group.statistics[0].athletes).find((line: any) => line.didNotPlay && !line.stats?.length);
+  const absent = { subject_type: 'PLAYER', subject_id: String(benched.athlete.id), subject_name: 'Bench', metric: 'rebounds', time_period: 'FULL_GAME' };
+  const rival = { subject_type: 'TEAM', subject_id: real.home.id, subject_name: 'home', metric: 'three_pointers_made', time_period: 'Q1' };
+  const config = { type: 'COMPARISON', participant_1: absent, participant_2: rival, operator: 'GREATER_THAN', spread: { direction: '-', value: 0.5 } };
+  assert.equal(checkBet(config as any, data).kind, 'void');
 });
 
 test('the same input gives the same bets', () => {
