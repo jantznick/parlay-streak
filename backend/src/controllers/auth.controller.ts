@@ -8,6 +8,7 @@ import { AUTH_VALIDATION } from '@shared/validation/auth';
 import { sendMagicLinkEmail, sendVerificationEmail, sendPasswordResetEmail } from '../utils/email';
 import { adminEmails, isAdminEmail } from '../config/admins';
 import { appUrl } from '../config/addresses';
+import { houseLoginEmail } from '../utils/houseLogin';
 import { logger } from '../utils/logger';
 
 // Validation schemas using shared constants
@@ -361,6 +362,16 @@ export const getCurrentUser = async (req: Request, res: Response, next: NextFunc
 
     if (!user) {
       throw new AuthenticationError('User not found');
+    }
+
+    // At home the login in front of the app can prove the address, so no confirmation link is needed
+    if (!user.emailVerified && houseLoginEmail(req) === user.email.toLowerCase()) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { emailVerified: true, emailVerificationToken: null, emailVerificationExpires: null },
+      });
+      user.emailVerified = true;
+      logger.info('Email confirmed by the house login', { userId: user.id });
     }
 
     // Calculate leaderboard rank (1-based position by total points)
