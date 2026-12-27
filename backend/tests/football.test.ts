@@ -16,12 +16,6 @@ const saved = (data: any) => ({ ...gameFor(data), sport: SPORT });
 const id = (data: any, side: 'home' | 'away') => String(competitor(data, side).team.id);
 const { box } = FOOTBALL_CONFIG;
 
-test('a tie counts as a tie for both teams', () => {
-  const real = toFinishedGame(load(), 'football')!;
-  const form = new RecentForm([real], NFL);
-  assert.deepEqual([form.record(real.home.id), form.record(real.away.id)], ['0-0-1', '0-0-1']);
-});
-
 test('a tie is a final score, and a pick on the winner is a push', () => {
   const data = load();
   assert.equal(assessGame(data, saved(data), hoursAfterStart(data, 24)).kind, 'final');

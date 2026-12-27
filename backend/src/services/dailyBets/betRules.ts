@@ -12,7 +12,7 @@ import { NBA } from './nba';
 
 export const BETS_PER_GAME = 6;
 /** Most of a game's bets are odd matchups (matchups.ts); the others are simple ones to start with */
-const MATCHUPS = 4;
+const MATCHUPS = 5;
 /** Players and teams are judged by this many of their latest games. */
 const FORM_GAMES = 10;
 const MIN_GAMES = 5;
@@ -24,7 +24,7 @@ const PERIOD_SPREAD = { Q1: 6.5, H1: 9.5 } as const;
 /**
  * No side of any bet may look better than EASIER.max. A player's "even" line has both sides within 50 +/- 8 percent.
  * Only a line put low on purpose is called "easier": over 251 past games the leaning side of those won 64 percent,
- * while winners and duels that looked just as lopsided came out about even (npm run check-daily-bets).
+ * while duels that looked just as lopsided came out about even (npm run check-daily-bets).
  */
 const EVEN_MARGIN = 0.08;
 const EASIER = { min: 0.6, target: 0.65, max: 0.7 };
@@ -64,9 +64,6 @@ export interface LeagueRules {
   name: string;
   /** The metric of the scoreboard */
   scoreMetric: string;
-  homeAdvantage: number;
-  /** How far a result usually lands from what was expected */
-  marginSpread: number;
   /** Recent results are read this far back: about ten games per team */
   daysBack: number;
   /** A player with fewer minutes a game is no regular */
@@ -125,7 +122,6 @@ function variantOf(externalId: string): number {
 /** Everything the rules need from recent games, worked out once for all games. `recent` may be in any order. */
 export class RecentForm {
   private readonly games: FinishedGame[];
-  private readonly ratings = new Map<string, number>();
   private readonly byTeam = new Map<string, FinishedGame[]>();
   private readonly byPlayer = new Map<string, RecentPlayer[]>();
 
@@ -137,26 +133,6 @@ export class RecentForm {
       add(this.byTeam, game.away.id, game);
       for (const player of game.players) add(this.byPlayer, player.id, player);
     }
-    this.rateTeams();
-  }
-
-  /** Points better or worse than an average team, corrected for opponents and home games */
-  private rateTeams() {
-    for (const id of this.byTeam.keys()) this.ratings.set(id, 0);
-    for (let round = 0; round < 10; round++) {
-      const next = new Map<string, number>();
-      for (const [id, games] of this.byTeam) {
-        const sum = games.reduce((total, game) => {
-          const own = game.home.id === id ? game.home : game.away;
-          const rival = game.home.id === id ? game.away : game.home;
-          const home = own === game.home ? this.rules.homeAdvantage : -this.rules.homeAdvantage;
-          return total + own.score - rival.score - home + this.ratings.get(rival.id)!;
-        }, 0);
-        // A few games say little, so they are pulled towards average
-        next.set(id, sum / (games.length + 5));
-      }
-      for (const [id, rating] of next) this.ratings.set(id, rating);
-    }
   }
 
   gamesOf(teamId: string): FinishedGame[] {
@@ -165,17 +141,6 @@ export class RecentForm {
 
   knows(teamId: string): boolean {
     return this.gamesOf(teamId).length >= MIN_GAMES;
-  }
-
-  expectedMargin(homeId: string, awayId: string): number {
-    return this.ratings.get(homeId)! - this.ratings.get(awayId)! + this.rules.homeAdvantage;
-  }
-
-  /** "7-3", or "7-2-1" with a tie */
-  record(teamId: string): string {
-    const margins = this.gamesOf(teamId).map((g) => (g.home.id === teamId ? 1 : -1) * (g.home.score - g.away.score));
-    const [wins, losses, ties] = [margins.filter((m) => m > 0).length, margins.filter((m) => m < 0).length, margins.filter((m) => m === 0).length];
-    return `${wins}-${losses}${ties > 0 ? `-${ties}` : ''}`;
   }
 
   /** What a team scores in a period: its own average, moved by what this opponent usually gives up */
@@ -258,28 +223,6 @@ function draft(
   return isClose(chance) ? { autoKey, betType: config.type, config, displayText, hint, level, chance } : null;
 }
 
-/** Who wins, or by how much when one team looks clearly better. The first side is the better team. */
-function winnerBet(game: GameInput, form: RecentForm): BetDraft | null {
-  const { scoreMetric, marginSpread } = form.rules;
-  const margin = form.expectedMargin(game.home.id, game.away.id);
-  const [better, other] = margin >= 0 ? [game.home, game.away] : [game.away, game.home];
-  const lead = Math.abs(margin);
-  const hint = `Wins and losses lately: ${better.short} ${form.record(better.id)}, ${other.short} ${form.record(other.id)}.`;
-
-  const winChance = normalChance(lead / marginSpread);
-  if (isClose(winChance)) {
-    return draft('winner', versus(team(better, scoreMetric), team(other, scoreMetric)), winChance, `Who wins: ${better.short} or ${other.short}?`, hint);
-  }
-  const line = Math.floor(lead) + 0.5;
-  return draft(
-    'winner',
-    versus(team(better, scoreMetric), team(other, scoreMetric), { direction: '-', value: line }),
-    normalChance((lead - line) / marginSpread),
-    `Will the ${better.short} beat the ${other.short} by ${line + 0.5} or more?`,
-    hint
-  );
-}
-
 /** One team's points: the whole game, the 1st quarter or the 1st half */
 function teamBet(game: GameInput, form: RecentForm, variant: number): BetDraft | null {
   const [own, rival] = variant % 2 ? [game.home, game.away] : [game.away, game.home];
@@ -346,7 +289,10 @@ export function playersIn(config: any): string[] {
     .map((p) => String(p.subject_id));
 }
 
-/** The best bets for one game, the main one first. Each player is in one bet at most. */
+/**
+ * The best bets for one game, the main one first. Each player is in one bet at most. Never one team's score
+ * against the other's (isScoreAgainstScore in shared/utils/betSides.ts).
+ */
 export function makeBets(game: GameInput, form: RecentForm): BetDraft[] {
   if (!form.knows(game.home.id) || !form.knows(game.away.id)) return [];
   const { rules } = form;
@@ -370,7 +316,6 @@ export function makeBets(game: GameInput, form: RecentForm): BetDraft[] {
     players.some((p) => add(playerBet(game, rules, p, stat, level)));
   const by = (stat: string) => free().sort((a, b) => average(b.games.map((g) => g.numbers[stat])) - average(a.games.map((g) => g.numbers[stat])));
 
-  add(winnerBet(game, form));
   const side = (key: 'home' | 'away') => ({ info: game[key], games: form.gamesOf(game[key].id), players: all.filter((p) => p.side === key) });
   makeMatchups(rules.matchups, { home: side('home'), away: side('away') }, variant, MATCHUPS, used).forEach(add);
   // An easier one for whoever is new here

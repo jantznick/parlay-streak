@@ -28,8 +28,6 @@ export const NFL: LeagueRules = {
   league: 'nfl',
   name: 'NFL',
   scoreMetric: 'points',
-  homeAdvantage: 1.8,
-  marginSpread: 12.5,
   daysBack: 80,
   // ESPN gives no minutes; what a player usually does decides who is asked about
   minMinutes: 0,

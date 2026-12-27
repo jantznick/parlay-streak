@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HOCKEY_CONFIG } from '@shared/config/sports/hockey';
-import { getBetSideLabels } from '@shared/utils/betSides';
+import { getBetSideLabels, isScoreAgainstScore } from '@shared/utils/betSides';
 import { assessGame, canSettleDuringGame, checkBet, needsBoxScore } from '../src/services/autoSettleRules';
 import { resolveBet } from '../src/services/betResolution.service';
 import { makeBets, RecentForm } from '../src/services/dailyBets/betRules';
@@ -87,7 +87,7 @@ test('the daily picks of a game: mostly matchups, never on a goalie, settled by 
   let checked = 0;
   for (let i = 0; i < 20; i++) {
     const bets = makeBets({ externalId: `h${i}`, home: team('home'), away: team('away'), rosters: { home: rosterOf('home'), away: rosterOf('away') } }, new RecentForm(past, NHL));
-    assert.equal(bets[0].autoKey, 'winner');
+    assert.ok(bets.length >= 4 && bets.every((bet) => !isScoreAgainstScore(bet.config)));
     for (const { config, displayText } of bets.filter((bet) => bet.autoKey.startsWith('matchup'))) {
       const { participant_1: a, participant_2: b, spread } = config as any;
       assert.deepEqual(checkBet(config, data, SPORT), { kind: 'ok' });

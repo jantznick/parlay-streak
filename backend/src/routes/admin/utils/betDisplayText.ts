@@ -33,28 +33,6 @@ export function generateDisplayText(betType: string, config: any): string {
   if (betType === 'COMPARISON') {
     const { participant_1, participant_2, spread } = config;
     
-    // Moneyline (simple comparison, no spread, both teams, points, full game)
-    if (!spread && 
-        participant_1.metric === 'points' && 
-        participant_1.time_period === 'FULL_GAME' &&
-        participant_1.subject_type === 'TEAM' &&
-        participant_2.subject_type === 'TEAM' &&
-        participant_2.metric === 'points' &&
-        participant_2.time_period === 'FULL_GAME') {
-      return `${participant_1.subject_name} ML`;
-    }
-    
-    // Spread (both teams, points, full game)
-    if (spread && 
-        participant_1.metric === 'points' && 
-        participant_1.time_period === 'FULL_GAME' &&
-        participant_1.subject_type === 'TEAM' &&
-        participant_2.subject_type === 'TEAM' &&
-        participant_2.metric === 'points' &&
-        participant_2.time_period === 'FULL_GAME') {
-      return `${participant_1.subject_name} ${spread.direction}${spread.value}`;
-    }
-    
     // Generic comparison - always show all values explicitly
     const metric1Label = formatMetricLabel(participant_1.metric);
     const metric2Label = formatMetricLabel(participant_2.metric);

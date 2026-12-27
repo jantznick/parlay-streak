@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, TextInput, ActivityIndicator } from 'react-native';
 import { BASKETBALL_CONFIG } from '@shared/config/sports/basketball';
 import type { TimePeriod } from '@shared/types/bets';
+import { isScoreAgainstScore } from '@shared/utils/betSides';
 import { useTheme } from '../../context/ThemeContext';
 import { api } from '../../services/api';
 import type { Game, Player, SubjectType } from './types';
@@ -33,7 +34,7 @@ export function ComparisonBetForm({
   const [subjectType2, setSubjectType2] = useState<SubjectType>('TEAM');
   const [team2, setTeam2] = useState<'home' | 'away' | ''>('away');
   const [player2, setPlayer2] = useState<string>('');
-  const [metric2, setMetric2] = useState<string>('points');
+  const [metric2, setMetric2] = useState<string>('rebounds');
   const [timePeriod2, setTimePeriod2] = useState<TimePeriod>('FULL_GAME');
 
   const [compOperator, setCompOperator] = useState<'GREATER_THAN' | 'spread'>('GREATER_THAN');
@@ -136,7 +137,7 @@ export function ComparisonBetForm({
     if (compOperator === 'spread') {
       const val = parseFloat(spreadValue);
       if (Number.isNaN(val) || val <= 0) {
-        setError('Enter a valid positive spread value (e.g. 3.5).');
+        setError('Enter a valid positive head start (e.g. 3.5).');
         return;
       }
       spreadConfig = {
@@ -210,14 +211,11 @@ export function ComparisonBetForm({
     const participant_1: any = previewParticipant1;
     const participant_2: any = previewParticipant2;
 
-    // Moneyline
-    if (!spread && participant_1.metric === 'points' && participant_1.time_period === 'FULL_GAME' && participant_1.subject_type === 'TEAM' && participant_2.subject_type === 'TEAM' && participant_2.metric === 'points' && participant_2.time_period === 'FULL_GAME') {
-      return `${participant_1.subject_name} ML`;
-    }
-
-    // Spread
-    if (spread && participant_1.metric === 'points' && participant_1.time_period === 'FULL_GAME' && participant_1.subject_type === 'TEAM' && participant_2.subject_type === 'TEAM' && participant_2.metric === 'points' && participant_2.time_period === 'FULL_GAME') {
-      return `${participant_1.subject_name} ${spread.direction}${spread.value}`;
+    if (isScoreAgainstScore({
+      participant_1: { ...participant_1, subject_id: team1 },
+      participant_2: { ...participant_2, subject_id: team2 },
+    })) {
+      return "Not one team's score against the other's. Try a team's score against a player's number.";
     }
 
     // Generic comparison
@@ -278,7 +276,7 @@ export function ComparisonBetForm({
             className={`flex-1 rounded-full px-3 py-1 items-center ${compOperator === 'spread' ? (isDark ? 'bg-slate-100' : 'bg-orange-600') : 'bg-transparent'}`}
           >
             <Text className={`text-[11px] font-medium ${compOperator === 'spread' ? (isDark ? 'text-slate-900' : 'text-white') : (isDark ? 'text-slate-300' : 'text-slate-700')}`}>
-              Spread (+/-)
+              Head start (+/-)
             </Text>
           </TouchableOpacity>
         </View>

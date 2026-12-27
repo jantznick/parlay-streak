@@ -6,7 +6,7 @@ import { checkBet, isAutoSettleBet } from '../src/services/autoSettleRules';
 import { getSportConfig, resolveBet } from '../src/services/betResolution.service';
 import { numberIn } from '../src/services/dailyBets/matchups';
 import { toFinishedGame, toRosterPlayers } from '../src/services/sportsData/espn';
-import { game, league, PLAYERS_PER_TEAM, roster } from './dailyBetsData';
+import { league, PLAYERS_PER_TEAM, roster } from './dailyBetsData';
 import { fixture } from './helpers';
 
 const input = (externalId: string, home = '1', away = '2', change: Partial<GameInput['rosters']> = {}): GameInput => ({
@@ -122,15 +122,7 @@ test('an injured player, one who left the team, and one who has not played latel
   assert.ok(!makeBets(input('77'), new RecentForm(missedTwo)).flatMap((bet) => playersIn(bet.config)).includes(star));
 });
 
-test('a clearly better team has to win by a margin; an unknown team gets no bets', () => {
-  // Team 9 beats everybody by 20
-  const strong = Array.from({ length: 10 }, (_, i) => game(`s${i}`, addDays('2026-12-01', i), '9', String((i % 6) + 1), 125, 105));
-  const bets = makeBets(input('5', '9', '1'), new RecentForm([...league(), ...strong]));
-  const winner = bets.find((bet) => bet.autoKey === 'winner')!;
-  assert.equal((winner.config as any).participant_1.subject_id, '9');
-  assert.equal((winner.config as any).spread.direction, '-');
-  assert.match(winner.displayText, /^Will the Team9 beat the Team1 by \d+ or more\?$/);
-  assert.equal(winner.level, 'even');
+test('an unknown team gets no bets', () => {
   assert.deepEqual(makeBets(input('5', '1', '30'), form), []);
 });
 

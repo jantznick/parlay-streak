@@ -2,8 +2,11 @@ import { useState, useEffect, useMemo } from 'react';
 import { api } from '../../services/api';
 import { BASKETBALL_CONFIG } from '@shared/config/sports/basketball';
 import type { BetType, Participant, ComparisonConfig, ThresholdConfig, EventConfig, BetConfig, TimePeriod } from '@shared/types/bets';
+import { isScoreAgainstScore } from '@shared/utils/betSides';
 import { Modal } from '../common/Modal';
 import type { BetModalProps, Player, Game } from '../../interfaces';
+
+const SCORE_AGAINST_SCORE = "Not one team's score against the other's. Try a team's score against a player's number.";
 
 // Extract ParticipantSelector as a separate component
 function ParticipantSelector({ 
@@ -414,28 +417,8 @@ export function BetModal({ game, rosterData, bet, onClose, onBetCreated, onBetUp
       const { participant_1, participant_2 } = { participant_1: compParticipant1, participant_2: compParticipant2 };
       const spread = compOperator === 'spread' ? { direction: spreadDirection, value: spreadValue } : undefined;
       
-      // Moneyline (simple comparison, no spread, both teams, points, full game)
-      if (!spread && 
-          participant_1.metric === 'points' && 
-          participant_1.time_period === 'FULL_GAME' &&
-          participant_1.subject_type === 'TEAM' &&
-          participant_2.subject_type === 'TEAM' &&
-          participant_2.metric === 'points' &&
-          participant_2.time_period === 'FULL_GAME') {
-        return `${participant_1.subject_name} ML`;
-      }
-      
-      // Spread (both teams, points, full game)
-      if (spread && 
-          participant_1.metric === 'points' && 
-          participant_1.time_period === 'FULL_GAME' &&
-          participant_1.subject_type === 'TEAM' &&
-          participant_2.subject_type === 'TEAM' &&
-          participant_2.metric === 'points' &&
-          participant_2.time_period === 'FULL_GAME') {
-        return `${participant_1.subject_name} ${spread.direction}${spread.value}`;
-      }
-      
+      if (isScoreAgainstScore({ participant_1, participant_2 })) return SCORE_AGAINST_SCORE;
+
       // Generic comparison - always show all values explicitly
       const metric1Label = formatMetricLabel(participant_1.metric);
       const metric2Label = formatMetricLabel(participant_2.metric);
@@ -633,7 +616,7 @@ export function BetModal({ game, rosterData, bet, onClose, onBetCreated, onBetUp
                   className="w-full px-4 py-2 bg-slate-800 border border-slate-700 rounded-lg text-white"
                 >
                   <option value="GREATER_THAN">Greater Than (&gt;)</option>
-                  <option value="spread">Spread (+/-)</option>
+                  <option value="spread">Head start (+/-)</option>
                 </select>
               </div>
 

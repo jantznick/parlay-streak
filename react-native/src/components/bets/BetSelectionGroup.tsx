@@ -101,7 +101,7 @@ function getBetSideLabels(bet: Bet, game: Game): {
     return {
       side1: { value: 'participant_1', label: name1 },
       side2: { value: 'participant_2', label: name2 },
-      context: bet.displayText || 'Select Winner', // Use displayText or default title
+      context: bet.displayText || 'Pick a side', // Use displayText or default title
     };
   } else if (bet.betType === 'THRESHOLD') {
     const threshConfig = config as any;

@@ -24,6 +24,19 @@ export function describeGoal(side: string, line: unknown): string {
 export const isMatchup = (config: any): boolean =>
   !!config?.participant_1 && !!config?.participant_2 && describeNumber(config.participant_1) !== describeNumber(config.participant_2);
 
+/** What a scoreboard counts, in every sport */
+export const SCORE_METRICS = ['points', 'goals', 'runs', 'score'];
+
+/**
+ * One team's score against the other's: who wins, or by how much, over the game or a part of it. No such pick is
+ * made (docs/PRODUCT_OVERVIEW.md, "What this is"). The words and the settling below stay for old ones.
+ */
+export function isScoreAgainstScore(config: any): boolean {
+  const [a, b] = [config?.participant_1, config?.participant_2];
+  const isTeamScore = (p: any) => p?.subject_type === 'TEAM' && SCORE_METRICS.includes(p.metric);
+  return isTeamScore(a) && isTeamScore(b) && String(a.subject_id) !== String(b.subject_id);
+}
+
 /** The picked side of a comparison in a few words: "Reaves free throws over Coward rebounds" */
 export function describeComparison(config: any, side: string, name1: string, name2: string): string {
   const { participant_1: p1, participant_2: p2, spread } = config;

@@ -180,3 +180,31 @@ test('nobody is signed in as admin without a password', options, async () => {
   assert.equal((await visitor.call('GET', '/api/auth/me')).status, 401);
   assert.equal(await prisma.user.count({ where: { email: 'boss@example.com' } }), 0);
 });
+
+test("the server refuses one team's score against the other's from the admin, new or by editing", options, async () => {
+  process.env.ADMIN_EMAILS = 'boss@example.com';
+  const boss = new Player();
+  await boss.call('POST', '/api/auth/register', { username: 'boss', email: 'boss@example.com', password: PASSWORD });
+  await prisma.user.updateMany({ data: { emailVerified: true } });
+  const { gameId } = await prisma.bet.findUniqueOrThrow({ where: { id: bets[0] } });
+  const side = (subject_type: string, subject_id: string, metric = 'points', time_period = 'FULL_GAME') => ({ subject_type, subject_id, subject_name: subject_id, metric, time_period });
+  const config = (participant_1: object, participant_2: object, more = {}) => ({ type: 'COMPARISON', participant_1, participant_2, operator: 'GREATER_THAN', ...more });
+  const create = (value: object, more = {}) => boss.call('POST', '/api/admin/bets', { game_id: gameId, bet_type: 'COMPARISON', config: value, ...more });
+  const edit = (value: object) => boss.call('PATCH', `/api/admin/bets/${bets[0]}`, { bet_type: 'COMPARISON', config: value });
+
+  const winner = config(side('TEAM', '1'), side('TEAM', '2'));
+  const refused = [
+    await create(winner),
+    await create(winner, { display_text_override: 'Something else' }),
+    await create({ ...winner, spread: { direction: '-', value: 4.5 } }),
+    await create(config(side('TEAM', '1', 'goals', 'P1'), side('TEAM', '2', 'goals', 'P1'))),
+    await edit(winner),
+  ];
+  assert.deepEqual(refused.map((r) => [r.status, r.code]), Array(5).fill([400, 'SCORE_AGAINST_SCORE']));
+  assert.equal(await prisma.bet.count(), 5);
+  assert.equal((await prisma.bet.findUniqueOrThrow({ where: { id: bets[0] } })).betType, 'THRESHOLD');
+
+  const fun = config(side('TEAM', '1', 'goals'), side('PLAYER', '9', 'shots'));
+  assert.equal((await create(fun)).status, 200);
+  assert.equal((await edit(fun)).status, 200);
+});

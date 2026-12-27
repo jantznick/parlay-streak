@@ -9,7 +9,8 @@
 What follows from it:
 
 - **Say "pick", never "bet".** Not on the site, in the app, in emails or in error messages. No odds, wagers, money or gambling language either. `scripts/words.test.mjs` checks it. Names inside the code and the older design notes in `docs/` still say "bet"; that is fine.
-- **Most picks of a day are odd, playful matchups**: different statistics, different players, even different games against each other. A few simple ones ("Who wins?") stay for newcomers. Both sides should be close to a coin flip.
+- **Most picks of a day are odd, playful matchups**: different statistics, different players, even different games against each other. A few simple ones ("Will Curry score 26 or more?") stay for newcomers. Both sides should be close to a coin flip.
+- **Every pick is a prop, on the fun side; never score against score.** The owner (2026-12-27): "There should not be any bets like money line or spread or anything like that. To avoid gambling similarities it should all be prop bets, a little more on the fun side." So no pick on which team wins, or by how much, for a game or a part of one. A team's score against a player's number is fine (a hockey team's goals against one player's shots), and so are totals and a small head start in an odd matchup. The server refuses the rest (`isScoreAgainstScore` in `shared/utils/betSides.ts`), and tests check every sport.
 - **Results come as early as they are certain.** A quarter's pick is settled when that quarter is over, and a parlay is lost at its first miss.
 - The owner's own version of the pages, the design and these documents are the spec: add to them, don't cut or replace them. A change to the rules or the design is a question first.
 
@@ -45,13 +46,13 @@ Parlay Streak is a social sports prediction game where players build winning str
 
 **Main Page:**
 - Scroll through all available games for the day
-- Each game displays a featured "main bet" (ML, spread, over/under, etc.)
+- Each game displays a featured "main bet" (an odd matchup, a player's number, a total, etc.)
 - Quick-select featured bets or click into games for more options
 
 **Game Detail Page:**
 - Click any game to see 5-10 additional curated bets:
   - Player performance props (points, rebounds, assists)
-  - Game outcome props (winning margin, total score ranges)
+  - Game props (total score ranges, overtime)
   - Team/player-specific props
 
 **Building Parlays:**
@@ -68,9 +69,9 @@ Parlay Streak is a social sports prediction game where players build winning str
 - 5 bets: **+16**
 
 **Example Parlay:**
-- Lakers ML (1pm game)
+- LeBron rebounds over Booker threes (1pm game)
 - Steph Curry over 28.5 pts (4pm game)
-- Bucks -5 (7pm game)
+- Bucks 1st quarter points over Tatum points (7pm game)
 - Total: 3 bets = **+4** to streak if all hit
 
 **The Catch:** ALL bets in a parlay must hit to advance your streak. If any miss (and uninsured), your streak resets to 0.
@@ -258,26 +259,26 @@ The insurance scaling creates natural phases of gameplay:
 
 **12:30 PM:**
 - Browse main page, see Lakers vs Celtics (1pm start)
-- Select "Lakers ML" 
-- Start building Parlay A: [Lakers ML] (1 bet, +1)
+- Select "LeBron rebounds over Tatum threes" 
+- Start building Parlay A: [LeBron rebounds over Tatum threes] (1 bet, +1)
 - Lock in Parlay A
 
 **1:00 PM:**
 - Lakers game starts, Parlay A locked
 - Browse afternoon games
-- Warriors vs Suns (3:30pm): Select "Warriors ML"
+- Warriors vs Suns (3:30pm): Select "Draymond rebounds over Booker threes"
 - Click into game, add "Steph over 28.5 pts"
-- Start Parlay B: [Warriors ML, Steph over 28.5] (2 bets, +2)
+- Start Parlay B: [Draymond rebounds over Booker threes, Steph over 28.5] (2 bets, +2)
 
 **1:30 PM:**
-- Lakers game ends → **WINS**
+- Lakers game ends → **HITS**
 - Parlay A resolves: Streak: 0 + 1 = **1**
 
 **2:00 PM:**
 - Browse evening games
-- Bucks vs Heat (7pm): Select "Bucks ML"
-- Click into game, add "Giannis over 30.5", "Bucks -5", "Over 225"
-- Start Parlay C: [Bucks ML, Giannis over 30.5, Bucks -5, Over 225] (4 bets, +8)
+- Bucks vs Heat (7pm): Select "Bucks 1st quarter points over Herro points"
+- Click into game, add "Giannis over 30.5", "Bucks threes over Adebayo rebounds", "Over 225"
+- Start Parlay C: [Bucks 1st quarter points over Herro points, Giannis over 30.5, Bucks threes over Adebayo rebounds, Over 225] (4 bets, +8)
 - Insurance offered: 3 cost (streak 0-14 tier, but streak only at 1, maybe not worth it)
 - Lock Parlay C **WITHOUT** insurance
 
@@ -290,8 +291,8 @@ The insurance scaling creates natural phases of gameplay:
 
 **6:30 PM:**
 - Quick bet on Nuggets vs Mavs (9pm)
-- Select "Nuggets ML"
-- Lock Parlay D: [Nuggets ML] (1 bet, +1)
+- Select "Jokic assists over Mavs blocks"
+- Lock Parlay D: [Jokic assists over Mavs blocks] (1 bet, +1)
 
 **7:00 PM:**
 - Bucks game starts, Parlay C locked
@@ -300,11 +301,11 @@ The insurance scaling creates natural phases of gameplay:
 - Nuggets game starts, Parlay D locked
 
 **9:30 PM:**
-- Bucks game ends → **PARLAY C MISSES** (Bucks only won by 4, needed -5)
+- Bucks game ends → **PARLAY C MISSES** (the Bucks hit 9 threes, Adebayo had 11 rebounds)
 - Parlay C resolves: Streak resets to **0** (wasn't insured)
 
 **10:00 PM:**
-- Nuggets game ends → **WINS**
+- Nuggets game ends → **HITS**
 - Parlay D resolves: Streak: 0 + 1 = **1**
 
 **End of day: Streak at 1, learned some lessons about when to insure!**
@@ -320,29 +321,29 @@ The insurance scaling creates natural phases of gameplay:
 - Build quick uninsured bet to unlock insurance for late games
 
 **11:00 AM:**
-- Parlay A: [Warriors ML (3pm), Bucks ML (7pm), Heat over 210 (7:30pm), Nuggets -3 (9pm)] 
+- Parlay A: [Draymond rebounds over Booker threes (3pm), Bucks 1st quarter points over Tatum points (7pm), Heat over 210 (7:30pm), Jokic assists over Mavs blocks (9pm)] 
 - 4 bets, +8, Insurance: 5 cost (streak 15-24 tier)
 - Lock with insurance → Streak: 20 - 5 = **15**, Insurance LOCKED
 
 **12:00 PM:**
-- Parlay B: [Lakers ML (1pm)]
+- Parlay B: [LeBron rebounds over Tatum threes (1pm)]
 - 1 bet, +1, No insurance
 - Lock Parlay B
 
 **1:30 PM:**
-- Lakers game ends → **WINS**
+- Lakers game ends → **HITS**
 - Parlay B resolves: Streak: 15 + 1 = **16**
 - Insurance still LOCKED (insured parlay hasn't resolved yet)
 
 **9:30 PM:**
-- Nuggets game ends (last game in Parlay A) → **PARLAY A MISSES** (Nuggets lost)
+- Nuggets game ends (last game in Parlay A) → **PARLAY A MISSES** (the Mavs had more blocks than Jokic had assists)
 - Parlay A resolves: Streak survives at **16** (was insured!)
 - Insurance still LOCKED (need uninsured bet to resolve AFTER this)
 
 **Next Day - 1:00 PM:**
-- Quick bet: [Celtics ML]
+- Quick bet: [Tatum rebounds over Maxey threes]
 - 1 bet, +1, Uninsured
-- **Celtics WIN** → Streak: 16 + 1 = **17**
+- **It HITS** → Streak: 16 + 1 = **17**
 - Insurance **UNLOCKS** (uninsured bet resolved after insured parlay)
 - Can now insure another big parlay!
 
