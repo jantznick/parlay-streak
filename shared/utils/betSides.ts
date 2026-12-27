@@ -1,3 +1,16 @@
+const NUMBERS: Record<string, string> = {
+  field_goals_made: 'baskets', field_goals_attempted: 'shots', three_pointers_made: 'threes', free_throws_made: 'free throws',
+};
+const PERIODS: Record<string, string> = {
+  Q1: '1st quarter', Q2: '2nd quarter', Q3: '3rd quarter', Q4: '4th quarter', H1: '1st half', H2: '2nd half', OT: 'overtime',
+};
+
+/** "1st quarter threes" */
+function describeNumber(participant: any): string {
+  const number = NUMBERS[participant.metric] ?? String(participant.metric).replace(/_/g, ' ');
+  return [PERIODS[participant.time_period], number].filter(Boolean).join(' ');
+}
+
 /**
  * Get the labels for the two sides of a bet
  */
@@ -42,8 +55,22 @@ export function getBetSideLabels(bet: { betType: string; config?: any }, game: {
       }
     }
     
-    // Handle spread
-    if (compConfig.spread) {
+    // Two different numbers: say which one belongs to whom
+    const isMatchup = participant1 && participant2 && describeNumber(participant1) !== describeNumber(participant2);
+    if (isMatchup) {
+      const { direction, value } = compConfig.spread ?? { direction: '+', value: 0 };
+      // The half point only decides a tie, and the question says who wins that
+      const headStart = Math.floor(value);
+      const label = (name: string, participant: any, helped: boolean) =>
+        `${name}: ${describeNumber(participant)}${helped && headStart > 0 ? ` (starts ${headStart} up)` : ''}`;
+      name1 = label(name1, participant1, direction === '+');
+      name2 = label(name2, participant2, direction === '-');
+    } else if (compConfig.spread?.direction === '-' && compConfig.spread.value % 1 === 0.5) {
+      // "Will the Magic beat the Bucks by 15 or more?"
+      const goal = compConfig.spread.value + 0.5;
+      name1 = goal === 1 ? name1 : `${name1} by ${goal} or more`;
+      name2 = goal === 1 ? name2 : `${name2} win or stay within ${goal - 1}`;
+    } else if (compConfig.spread) {
       const spreadValue = compConfig.spread.value;
       const spreadDir = compConfig.spread.direction;
       if (spreadDir === '+') {
@@ -60,14 +87,12 @@ export function getBetSideLabels(bet: { betType: string; config?: any }, game: {
       side2: { value: 'participant_2', label: name2 }
     };
   } else if (bet.betType === 'THRESHOLD') {
-    const threshConfig = config as any;
-    const threshold = threshConfig.threshold || 0;
-    const participant = threshConfig.participant;
-    const participantName = participant?.subject_name || 'Player';
-    
+    const threshold = Number((config as any).threshold) || 0;
+    // Nobody can score half a point: 24.5 is the same as "25 or more"
+    const isHalf = threshold % 1 !== 0;
     return {
-      side1: { value: 'over', label: `OVER ${threshold}` },
-      side2: { value: 'under', label: `UNDER ${threshold}` }
+      side1: { value: 'over', label: isHalf ? `${Math.ceil(threshold)} or more` : `More than ${threshold}` },
+      side2: { value: 'under', label: isHalf ? `${Math.floor(threshold)} or fewer` : `Fewer than ${threshold}` }
     };
   } else if (bet.betType === 'EVENT') {
     return {

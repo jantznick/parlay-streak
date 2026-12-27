@@ -140,7 +140,10 @@ async function readRecentResults(
   const oldest = addDays(today, -DAYS_BACK);
   const last = await prisma.dailyBetsRun.findFirst({ where: { ok: true }, orderBy: { startedAt: 'desc' } });
   const through = (last?.summary as unknown as DailyBetsRunSummary | null)?.resultsThrough;
-  const first = through && through >= oldest ? addDays(through, 1) : oldest;
+  // Results saved before the matchups existed lack some numbers, and are read again once
+  const saved = await prisma.recentGame.findMany({ where: { startTime: { gte: new Date(`${oldest}T00:00:00Z`) } } });
+  const upToDate = new Set(saved.filter((row) => hasAllNumbers(row.data)).map((row) => row.externalId));
+  const first = through && through >= oldest && upToDate.size === saved.length ? addDays(through, 1) : oldest;
 
   let complete = addDays(first, -1);
   let gap = false;
@@ -152,16 +155,16 @@ async function readRecentResults(
           gap = true; // Still being played, just after midnight
           continue;
         }
-        if (await prisma.recentGame.findUnique({ where: { externalId: game.externalId } })) continue;
+        if (upToDate.has(game.externalId)) continue;
         const finished = await ask(() => source.getFinishedGame(SPORT, LEAGUE, game.externalId));
         if (!finished) {
           // The numbers do not add up. One game less in the averages does no harm.
           logger.warn(`Daily bets: game ${game.externalId} has no usable numbers and is left out`);
+          await prisma.recentGame.deleteMany({ where: { externalId: game.externalId } });
           continue;
         }
-        await prisma.recentGame.create({
-          data: { externalId: finished.id, startTime: new Date(finished.startTime), data: finished as unknown as Prisma.InputJsonValue },
-        });
+        const row = { startTime: new Date(finished.startTime), data: finished as unknown as Prisma.InputJsonValue };
+        await prisma.recentGame.upsert({ where: { externalId: finished.id }, create: { externalId: finished.id, ...row }, update: row });
       }
     } catch (error: any) {
       gap = true;
@@ -170,6 +173,11 @@ async function readRecentResults(
     if (!gap) complete = day;
   }
   return complete;
+}
+
+function hasAllNumbers(data: unknown): boolean {
+  const game = data as Partial<FinishedGame>;
+  return !!game.home?.counts && !!game.away?.counts;
 }
 
 function teamsOf(game: Game): { home: TeamInfo; away: TeamInfo } {

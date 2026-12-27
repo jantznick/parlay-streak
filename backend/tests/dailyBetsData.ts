@@ -15,12 +15,17 @@ const around = (middle: number, spread: number) => Math.max(0, Math.round(middle
 export function game(id: string, day: string, home: string, away: string, homePoints: number, awayPoints: number): FinishedGame {
   const team = (teamId: string, points: number) => {
     const quarters = [0, 1, 2].map(() => around(points / 4, 6));
-    return { id: teamId, points, quarters: [...quarters, points - quarters.reduce((a, b) => a + b, 0)] };
+    const count = (middle: number, spread: number) => ({ FULL_GAME: around(middle, spread), H1: around(middle / 2, spread / 2), Q1: around(middle / 4, spread / 3) });
+    const counts = {
+      assists: count(26, 6), three_pointers_made: count(13, 5), steals: count(8, 4), blocks: count(5, 3), turnovers: count(13, 5), rebounds: count(44, 8),
+    };
+    return { id: teamId, points, quarters: [...quarters, points - quarters.reduce((a, b) => a + b, 0)], counts };
   };
   const players = [home, away].flatMap((teamId) =>
     roster(teamId).map((p, i) => ({
       id: p.id, name: p.name, teamId, minutes: around(34 - i * 2, 4),
       points: around(26 - i * 3, 7), rebounds: around(i === 2 ? 11 : 5, 4), assists: around(i === 1 ? 8 : 3, 3), threes: around(i === 3 ? 3 : 1, 2),
+      steals: around(1, 1), blocks: around(i === 2 ? 3 : 0, 2), freeThrows: around(6 - i, 3),
     }))
   );
   return { id, startTime: `${day}T23:00:00.000Z`, home: team(home, homePoints), away: team(away, awayPoints), players };

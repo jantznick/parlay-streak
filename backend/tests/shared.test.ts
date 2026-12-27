@@ -19,6 +19,23 @@ test('both sides of a head start show their number', () => {
     const { side1, side2 } = getBetSideLabels({ betType: 'COMPARISON', config }, game);
     return [side1.label, side2.label];
   };
-  assert.deepEqual(labels('-'), ['A -6.5', 'B +6.5']);
+  assert.deepEqual(labels('-'), ['A by 7 or more', 'B win or stay within 6']);
   assert.deepEqual(labels('+'), ['A +6.5', 'B -6.5']);
+});
+
+test('the sides say what is counted, in the same words as the question', () => {
+  const game = { homeTeam: 'Home', awayTeam: 'Away' };
+  const labels = (betType: string, config: any) => {
+    const { side1, side2 } = getBetSideLabels({ betType, config }, game);
+    return [side1.label, side2.label];
+  };
+  assert.deepEqual(labels('THRESHOLD', { threshold: 24.5 }), ['25 or more', '24 or fewer']);
+  assert.deepEqual(labels('THRESHOLD', { threshold: 24 }), ['More than 24', 'Fewer than 24']);
+  const side = (subject_name: string, metric: string, time_period = 'FULL_GAME') => ({ subject_type: 'PLAYER', subject_id: subject_name, subject_name, metric, time_period });
+  const config = (direction: string, value: number) => ({
+    participant_1: side('Ann', 'rebounds'), participant_2: side('Bea', 'three_pointers_made', 'Q1'), spread: { direction, value },
+  });
+  assert.deepEqual(labels('COMPARISON', config('-', 0.5)), ['Ann: rebounds', 'Bea: 1st quarter threes']);
+  assert.deepEqual(labels('COMPARISON', config('-', 2.5)), ['Ann: rebounds', 'Bea: 1st quarter threes (starts 2 up)']);
+  assert.deepEqual(labels('COMPARISON', config('+', 1.5)), ['Ann: rebounds (starts 1 up)', 'Bea: 1st quarter threes']);
 });
