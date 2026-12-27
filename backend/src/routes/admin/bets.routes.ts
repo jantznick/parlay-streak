@@ -9,7 +9,7 @@ import { findHandResultProblem, handResultsFor, settleBet, settleByHand, voidBet
 import { correctResult } from '../../services/betCorrection.service';
 import { applySettledResults } from '../../services/streak.service';
 import { sportsData } from '../../services/sportsData';
-import { checkBet, isAutoSettleBet, isAutoSettleGame, OVERDUE_MS } from '../../services/autoSettleRules';
+import { checkBet, completeBoxScore, isAutoSettleBet, isAutoSettleGame, OVERDUE_MS } from '../../services/autoSettleRules';
 import { mapEspnStatus } from '../../services/espnStatus';
 import { generateDisplayText } from './utils/betDisplayText';
 import { isScoreAgainstScore } from '@shared/utils/betSides';
@@ -481,6 +481,7 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
     // Resolve the bet
     const betConfig = bet.config as unknown as BetConfig;
     if (isAutoSettleGame(bet.game) && isAutoSettleBet(betConfig)) {
+      gameData = completeBoxScore(gameData, [betConfig], sport);
       const check = checkBet(betConfig, gameData, configKey(sport, leagueId));
       if (check.kind === 'void') {
         const voided = await voidBet(prisma, betId, check.reason, new Date());

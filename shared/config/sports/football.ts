@@ -97,6 +97,24 @@ export function flattenDrives(gameData: any): any {
   return { ...gameData, plays };
 }
 
+/**
+ * When a team never kicks for points, its kicker is not in the box score, which looks as if he did not play. The
+ * play-by-play tells whether he kicked off ("A.Borregales kicks 51 yards"), and then he has 0 points.
+ */
+export function withKicker(gameData: any, player: { id: string; name: string }): any {
+  const groups: any[] = gameData?.boxscore?.players || [];
+  const kicking = (group: any) => group.statistics?.find((t: any) => t.name === 'kicking');
+  const without = groups.filter((group) => kicking(group) && !kicking(group).athletes?.length);
+  const listed = groups.some((group) => group.statistics?.some((t: any) => t.athletes?.some((line: any) => String(line.athlete?.id) === player.id)));
+  const [first, ...last] = player.name.split(' ');
+  const start = `${first[0]}.${last.join(' ')} kicks `;
+  if (without.length === 0 || listed || last.length === 0 || !gameData.plays?.some((play: any) => play.text?.includes(start))) return gameData;
+  const line = { athlete: { id: player.id, displayName: player.name }, stats: ['0'] };
+  const table = { name: 'kicking', keys: ['totalKickingPoints'], totals: ['0'], athletes: [line] };
+  const replaced = { ...without[0], statistics: without[0].statistics.map((t: any) => (t.name === 'kicking' ? table : t)) };
+  return { ...gameData, boxscore: { ...gameData.boxscore, players: groups.map((group) => (group === without[0] ? replaced : group)) } };
+}
+
 const afterGame = {
   path: 'status.type.completed',
   expectedValue: true,

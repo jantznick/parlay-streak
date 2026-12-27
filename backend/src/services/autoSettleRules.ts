@@ -8,6 +8,7 @@
  */
 import type { Participant } from '@shared/types/bets';
 import type { SportConfig } from '@shared/types/sports';
+import { withKicker } from '@shared/config/sports/football';
 import type { BetConfig } from '../interfaces';
 import { configKey, getSportConfig } from './betResolution.service';
 import { mapEspnStatus, type GameStatus } from './espnStatus';
@@ -68,6 +69,16 @@ export function isAutoSettleBet(config: BetConfig | null | undefined): boolean {
 
 function participantsOf(config: BetConfig): Participant[] {
   return config.type === 'COMPARISON' ? [config.participant_1, config.participant_2] : [config.participant];
+}
+
+/** Adds to a football game's box score what it leaves out about the players in these bets */
+export function completeBoxScore(gameData: any, configs: Array<BetConfig | null | undefined>, sport: string): any {
+  if (sport.toUpperCase() !== 'FOOTBALL') return gameData;
+  return configs
+    .filter((config): config is BetConfig => isAutoSettleBet(config))
+    .flatMap(participantsOf)
+    .filter((p) => p?.subject_type === 'PLAYER' && p.metric === 'kicking_points')
+    .reduce((data, p) => withKicker(data, { id: String(p.subject_id), name: p.subject_name }), gameData);
 }
 
 /** A team's score comes from the scoreboard, everything else from the box score and the play-by-play. */
