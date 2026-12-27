@@ -323,12 +323,14 @@ export class ApiSportsService {
                 name: homeTeamData.name || homeTeamData.location || 'Unknown',
                 abbreviation: homeTeamData.abbreviation || '',
                 displayName: homeTeamData.displayName || homeTeamData.name || 'Unknown',
+                ...this.schoolAndRank(homeTeam),
               },
               away: {
                 id: awayTeamData.id || awayTeam.id,
                 name: awayTeamData.name || awayTeamData.location || 'Unknown',
                 abbreviation: awayTeamData.abbreviation || '',
                 displayName: awayTeamData.displayName || awayTeamData.name || 'Unknown',
+                ...this.schoolAndRank(awayTeam),
               },
             },
             scores: {
@@ -352,6 +354,12 @@ export class ApiSportsService {
     }
 
     return games;
+  }
+
+  /** College teams: "Duke", and the place in the top 25. ESPN gives an unranked team 99. */
+  private schoolAndRank({ team, curatedRank }: any): { school?: string; rank?: number } {
+    const rank = curatedRank?.current;
+    return curatedRank ? { school: team?.location, ...(rank >= 1 && rank <= 25 ? { rank } : {}) } : {};
   }
 
   /**

@@ -12,13 +12,14 @@ import { logger } from '../../utils/logger';
 import { saveGame } from '../gameStore';
 import type { FinishedGame, RosterPlayer, SportsDataSource } from '../sportsData';
 import { BETS_PER_GAME, makeBets, playersIn, RecentForm, type BetDraft, type LeagueRules, type TeamInfo } from './betRules';
+import { MENS_COLLEGE, WOMENS_COLLEGE } from './college';
 import { addDays, daysBetween, easternDay, easternHour } from './easternDay';
 import { NBA } from './nba';
 import { NFL } from './nfl';
 import { NHL } from './nhl';
 
 /** One after the other. A league that fails does not stop the next. */
-export const LEAGUES: LeagueRules[] = [NBA, NHL, NFL];
+export const LEAGUES: LeagueRules[] = [NBA, NHL, NFL, MENS_COLLEGE, WOMENS_COLLEGE];
 
 export const DAYS_AHEAD = 7;
 /** Results are kept this much longer than they are used */
@@ -118,8 +119,10 @@ async function makeLeagueBets(
       continue;
     }
     if (game.status !== 'scheduled' || game.startTime <= now) continue;
+    // A game that already has picks keeps them up to date, also when a team drops out of the ranking
+    if (rules.isWanted && !rules.isWanted({ rankedTeams: rankedTeamsIn(game) }) && (await prisma.bet.count({ where: { gameId: game.id, autoKey: { not: null } } })) === 0) continue;
     try {
-      const teams = teamsOf(game);
+      const teams = teamsOf(game, rules);
       // No points in asking for the rosters of an exhibition team
       if (!form.knows(teams.home.id) || !form.knows(teams.away.id)) continue;
       const home = await rosterOf(teams.home.id);
@@ -222,10 +225,18 @@ function hasAllNumbers(data: unknown): boolean {
   return game.home?.score !== undefined && !!game.home.counts && !!game.away?.counts;
 }
 
-function teamsOf(game: Game): { home: TeamInfo; away: TeamInfo } {
+function teamsOf(game: Game, { bySchool }: LeagueRules): { home: TeamInfo; away: TeamInfo } {
   const teams = (game.metadata as any).apiData.teams;
-  const info = (team: any): TeamInfo => ({ id: String(team.id), name: team.displayName, short: team.name });
+  const info = (team: any): TeamInfo =>
+    bySchool
+      ? { id: String(team.id), name: team.displayName, short: team.school || team.displayName, isPlace: true }
+      : { id: String(team.id), name: team.displayName, short: team.name };
   return { home: info(teams.home), away: info(teams.away) };
+}
+
+function rankedTeamsIn(game: Game): number {
+  const teams = (game.metadata as any).apiData.teams;
+  return [teams.home, teams.away].filter((team) => team.rank).length;
 }
 
 function unavailablePlayers(home: RosterPlayer[], away: RosterPlayer[]): (id: string) => boolean {

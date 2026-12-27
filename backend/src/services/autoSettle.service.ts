@@ -1,5 +1,5 @@
 /**
- * Settles NBA, NHL and NFL bets by itself: a bet on a quarter, half or period when that is over, the rest after the game. Results from
+ * Settles NBA, NHL, NFL and college basketball bets by itself: a bet on a quarter, half or period when that is over, the rest after the game. Results from
  * during the game are looked at again when it ends, and every result once more a day later.
  * What may be settled, and when a result is certain, is decided in autoSettleRules.ts.
  */
@@ -21,6 +21,7 @@ import {
   leagueOf,
   needsBoxScore,
   OVERDUE_MS,
+  rulesOf,
 } from './autoSettleRules';
 
 /** Overdue games are checked this often instead of on every pass. */
@@ -30,7 +31,7 @@ export const CORRECTION_CHECK_AFTER_MS = 36 * 60 * 60 * 1000;
 /** Games older than this are not looked at again. */
 const CORRECTION_CHECK_UNTIL_MS = 7 * 24 * 60 * 60 * 1000;
 
-const SPORTS = AUTO_SETTLE_LEAGUES.map(({ sport }) => sport);
+const SPORTS = [...new Set(AUTO_SETTLE_LEAGUES.map(({ sport }) => sport))];
 
 const UNREADABLE = 'The number for this pick is missing, or the play-by-play does not match the box score.';
 
@@ -119,7 +120,7 @@ async function settleGame(
       const early = bets.filter((bet) => canSettleDuringGame(bet.config as unknown as BetConfig, gameData, game, now));
       for (const bet of early) {
         const config = bet.config as unknown as BetConfig;
-        const resolution = resolveBet(config, gameData, getSportConfig(game.sport));
+        const resolution = resolveBet(config, gameData, getSportConfig(rulesOf(game)));
         // Not certain yet: it waits for the end of the game, and nobody has to look at it
         if (resolution.resolved && (await settleBet(prisma, bet.id, config, resolution, true))) summary.settled++;
       }
@@ -167,16 +168,16 @@ async function settleGame(
         const config = bet.config as unknown as BetConfig;
         const boxScoreIsFresh =
           assessment.endTime && now.getTime() - assessment.endTime.getTime() < BOX_SCORE_DELAY_MS;
-        if (boxScoreIsFresh && needsBoxScore(config, game.sport)) {
+        if (boxScoreIsFresh && needsBoxScore(config, rulesOf(game))) {
           summary.waiting++;
           continue;
         }
-        const check = checkBet(config, gameData, game.sport);
+        const check = checkBet(config, gameData, rulesOf(game));
         if (check.kind === 'void') {
           if (await voidBet(prisma, bet.id, check.reason, now)) summary.voided++;
           continue;
         }
-        const resolution = check.kind === 'ok' ? resolveBet(config, gameData, getSportConfig(game.sport)) : null;
+        const resolution = check.kind === 'ok' ? resolveBet(config, gameData, getSportConfig(rulesOf(game))) : null;
         if (!resolution?.resolved) {
           await flagForReview(prisma, [bet], check.kind === 'problem' ? check.reason : UNREADABLE, now);
           summary.needsReview++;
@@ -232,7 +233,7 @@ export async function checkForCorrections(
       const assessment = assessGame(gameData, game, now);
       for (const bet of bets) {
         const reason = assessment.kind === 'final'
-          ? findCorrection(bet, gameData, game.sport)
+          ? findCorrection(bet, gameData, rulesOf(game))
           : `Settled, but the game is no longer listed as final${'reason' in assessment ? `: ${assessment.reason}` : '.'}`;
         await prisma.bet.updateMany({
           // Not if an admin corrected it in the meantime
@@ -279,7 +280,7 @@ export async function checkEarlyResults(prisma: PrismaClient, source: GameDataSo
         await prisma.game.update({ where: { id: game.id }, data: { status: 'completed', homeScore, awayScore, ...(endTime ? { endTime } : {}) } });
       }
       for (const bet of bets) {
-        const reason = over ? findCorrection(bet, gameData, game.sport) : null;
+        const reason = over ? findCorrection(bet, gameData, rulesOf(game)) : null;
         await prisma.bet.updateMany({
           where: { id: bet.id, updatedAt: bet.updatedAt },
           data: {

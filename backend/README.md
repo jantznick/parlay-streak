@@ -95,6 +95,8 @@ Never one team's score against the other's: not who wins, not by how much, not f
 - **An admin's word is final.** An edited bet is left alone, a deleted one is not made again, and one added by hand is not doubled. The admin page shows the week and has "Make bets now".
 - **Errors:** if a roster cannot be read, that game keeps the bets it has. If a day's schedule cannot be read, the run is tried again after 15 minutes. Problems are listed on the admin page.
 
+- **College basketball** (men and women, `college.ts`): only games where both teams are in the top 25. Set `COLLEGE_GAMES` to `one-ranked` for every game with a top 25 team, or `off` for none. ESPN lists no injuries here, so only players from the team's last game are used. Games that already have picks keep them. College football is left out: this season 9 percent of the regulars missed the next game, so too many picks would be void.
+
 Turn it off with `FEATURE_DAILY_BETS=false`; bets already made stay. `npm run make-daily-bets` runs it once without the server. `npm run check-daily-bets` replays the rules on the saved results and prints how often the leaning side won.
 
 `GET /api/bets/samples` gives the home page up to 4 of these bets, for the next day that has open ones.

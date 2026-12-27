@@ -158,12 +158,20 @@ export interface ApiSportsGame {
       name: string;
       abbreviation: string;
       displayName: string;
+      /** College teams only */
+      school?: string;
+      /** College teams in the top 25 */
+      rank?: number;
     };
     away: {
       id: string;
       name: string;
       abbreviation: string;
       displayName: string;
+      /** College teams only */
+      school?: string;
+      /** College teams in the top 25 */
+      rank?: number;
     };
   };
   scores: {

@@ -3,7 +3,7 @@ import { BetSelectionGroup } from '../bets/BetSelectionGroup';
 import { BetHint } from '../bets/BetHint';
 import { useBets } from '../../context/BetsContext';
 import { api } from '../../services/api';
-import { getSportEmoji, getTodayDateString, getTimezoneOffset } from '../../utils/formatting';
+import { getLeagueName, getSportEmoji, getTodayDateString, getTimezoneOffset } from '../../utils/formatting';
 import { hasGameStarted } from '@shared/utils/game';
 import { useNow } from '../../hooks/useNow';
 import type { Game } from '../../interfaces';
@@ -146,11 +146,10 @@ export function TodaysBetsSection() {
     );
   }
 
-  const leagueName = (game: Game): string => String(game.metadata?.league?.id ?? game.sport).toUpperCase();
-  const sports = [...new Map(games.map((game) => [leagueName(game), getSportEmoji(game.sport)]))];
+  const sports = [...new Map(games.map((game) => [getLeagueName(game), getSportEmoji(game.sport)]))];
   // Another day may not have the chosen sport
   const chosen = sports.some(([name]) => name === sport) ? sport : null;
-  const shownGames = chosen ? games.filter((game) => leagueName(game) === chosen) : games;
+  const shownGames = chosen ? games.filter((game) => getLeagueName(game) === chosen) : games;
 
   return (
     <div className="space-y-6">
@@ -209,6 +208,12 @@ export function TodaysBetsSection() {
                       <span>{formatTime(game.startTime)}</span>
                       <span>•</span>
                       <span>{formatDate(game.startTime)}</span>
+                      {getLeagueName(game).endsWith('College') && (
+                        <>
+                          <span>•</span>
+                          <span>{getLeagueName(game)}</span>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>

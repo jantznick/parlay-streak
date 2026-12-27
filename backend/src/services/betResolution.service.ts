@@ -29,6 +29,11 @@ function getSportConfig(sportKey: string): SportConfig {
   return config;
 }
 
+/** The name to ask getSportConfig for: the league's, if it has rules of its own (college basketball), else the sport's */
+export function configKey(sport: string, league?: string | null): string {
+  return league && league in SPORT_CONFIGS ? league : sport;
+}
+
 /**
  * Extract live game information from ESPN API gameData using sport-specific config
  * This is called after bet resolution (even if it failed) to update game status and live info
@@ -123,7 +128,7 @@ export function extractLiveGameInfo(
       return tp.label.toLowerCase().includes(`${period}`);
     });
     
-    const periodLabel = periodConfig?.label;
+    const periodLabel = sportConfig.periodNames?.[period - 1] ?? periodConfig?.label;
     
     if (displayClock) {
       periodDisplay = `${displayClock} ${periodLabel}`;

@@ -130,6 +130,14 @@ export function getSportEmoji(sport: string): string {
   }
 }
 
+/** "NBA", or "Men's College": both college leagues play basketball between teams of the same name */
+export function getLeagueName(game: Pick<Game, 'sport' | 'metadata'>): string {
+  const league = String(game.metadata?.league?.id ?? game.sport);
+  const college = /^(men|women)s-college-/.exec(league);
+  if (college) return college[1] === 'men' ? "Men's College" : "Women's College";
+  return league.toUpperCase();
+}
+
 /**
  * Formats a date string with time for display
  * Used for displaying game start times with date

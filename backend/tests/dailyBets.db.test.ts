@@ -26,13 +26,14 @@ class FakeSource {
     { id: 'u3', startTime: '2026-12-28T00:00:00Z', home: '5', away: '6', status: 'scheduled' },
   ];
   out = new Set<string>();
+  ranked = new Set<string>();
   brokenRosters = new Set<string>();
   calls: string[] = [];
 
   async getGames(_sport: string, _league: string, date: string): Promise<any[]> {
     this.calls.push(`games ${date}`);
     const teams = (home: string, away: string) => {
-      const team = (id: string) => ({ id, name: `Team${id}`, abbreviation: id, displayName: `City ${id}` });
+      const team = (id: string) => ({ id, name: `Team${id}`, abbreviation: id, displayName: `City ${id}`, ...(this.ranked.has(id) ? { rank: 9 } : {}) });
       return { home: team(home), away: team(away) };
     };
     const toGame = (id: string, startTime: string, home: string, away: string, status: string) => ({
@@ -250,4 +251,18 @@ test('a run is due once in the morning and once in the afternoon, and again afte
   assert.equal(await isRunDue(prisma, later(20.1)), true);
   assert.equal(await prisma.bet.count({ where: { closedReason: { not: null } } }), 0);
   assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+});
+
+test('a league that only wants its biggest games: the others get no picks, and a team that drops out keeps what it has', options, async () => {
+  const bigOnly = () => makeDailyBets(prisma, source, { now: NOW, requestGapMs: 0, leagues: [{ ...NBA, isWanted: ({ rankedTeams }) => rankedTeams === 2 }] });
+  source.ranked = new Set(['1', '2', '3']);
+  await bigOnly();
+  assert.equal((await betsOf('u1')).length, 6);
+  assert.equal((await betsOf('u2')).length, 0);
+  assert.ok(!source.calls.includes('roster 5'));
+
+  source.ranked = new Set(['1']);
+  const summary = await bigOnly();
+  assert.equal((await betsOf('u1')).length, 6);
+  assert.equal(summary.closed, 0);
 });

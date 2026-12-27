@@ -4,7 +4,7 @@
  */
 
 import type { SportConfig } from '../../types/sports';
-import { makeBoxReader, type MetricSource } from './boxScore';
+import { makeBoxReader, type BoxRules, type MetricSource } from './boxScore';
 
 // Re-export types for backward compatibility
 export type { SportMetric, BetEndPointKey, SportConfig } from '../../types/sports';
@@ -14,7 +14,8 @@ const THREE_POINTERS = 'threePointFieldGoalsMade-threePointFieldGoalsAttempted';
 const FREE_THROWS = 'freeThrowsMade-freeThrowsAttempted';
 const END_PERIOD = '412';
 
-const isFreeThrow = (play: any) => String(play.type?.text).startsWith('Free Throw');
+// College games call it "MadeFreeThrow"
+const isFreeThrow = (play: any) => /^(Free Throw|MadeFreeThrow)/.test(String(play.type?.text));
 const isBasket = (play: any) => play.scoringPlay === true && !isFreeThrow(play);
 const oneFor = (participant: number, applies: boolean) => (applies ? { participant, amount: 1 } : null);
 
@@ -80,25 +81,28 @@ export const METRIC_SOURCES: Record<string, MetricSource> = {
 /** In 155 games no team used fewer than 8 */
 const FEWEST_PLAYERS = 8;
 
-const BOX = makeBoxReader({
+/** With everyone who played on the list, someone who is not on it did not play: injured players are often left out. */
+export const participationWith = (fewestPlayers: number): BoxRules['participation'] => (player, all) => {
+  if (!player) {
+    const teams = [...new Set(all.map((p) => p.teamId))];
+    const complete = teams.length === 2 && teams.every((id) => all.filter((p) => p.teamId === id && p.minutes).length >= fewestPlayers);
+    return complete ? 'out' : 'unlisted';
+  }
+  if (player.didNotPlay && Object.keys(player.stats).length === 0) return 'out';
+  // "--" minutes: ESPN lists the player with zeros and does not say whether he played.
+  return player.didNotPlay || player.minutes === null ? 'unclear' : 'played';
+};
+
+export const BOX_RULES: BoxRules = {
   sources: METRIC_SOURCES,
   scoreMetric: 'points',
   // The 2nd half is Q3 and Q4, without overtime
   periods: { Q1: [1], Q2: [2], Q3: [3], Q4: [4], H1: [1, 2], H2: [3, 4], OT: [5, 6, 7, 8, 9, 10] },
   endPeriodPlay: END_PERIOD,
   minutes: (stats) => (/^\d+$/.test(stats.minutes ?? '') ? Number(stats.minutes) : null),
-  participation: (player, all) => {
-    if (!player) {
-      // Injured players are often not listed at all. With everyone who played on the list, he did not.
-      const teams = [...new Set(all.map((p) => p.teamId))];
-      const complete = teams.length === 2 && teams.every((id) => all.filter((p) => p.teamId === id && p.minutes).length >= FEWEST_PLAYERS);
-      return complete ? 'out' : 'unlisted';
-    }
-    if (player.didNotPlay && Object.keys(player.stats).length === 0) return 'out';
-    // "--" minutes: ESPN lists the player with zeros and does not say whether he played.
-    return player.didNotPlay || player.minutes === null ? 'unclear' : 'played';
-  },
-});
+  participation: participationWith(FEWEST_PLAYERS),
+};
+const BOX = makeBoxReader(BOX_RULES);
 export const getBoxScorePlayers = BOX.players;
 export const boxScoreAddsUp = BOX.addsUp;
 const { getStat } = BOX;
