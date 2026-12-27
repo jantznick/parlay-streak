@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { api } from '../../services/api';
 import { useParlay } from '../../context/ParlayContext';
 import { useBets } from '../../context/BetsContext';
+import { useAuth } from '../../context/AuthContext';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { Modal } from '../common/Modal';
 import { BetSelectionGroup } from '../bets/BetSelectionGroup';
@@ -18,6 +19,7 @@ interface BetSelectionWithCreatedAt extends BetSelection {
 }
 
 export function MyBetsSection() {
+  const { refreshUser } = useAuth();
   const { activeParlay, setActiveParlay, isParlayBuilderOpen, setIsParlayBuilderOpen } = useParlay();
   const { refreshTrigger, selectedDate: contextSelectedDate, setSelectedDate } = useBets();
   const [selections, setSelections] = useState<BetSelectionWithCreatedAt[]>([]);
@@ -56,6 +58,7 @@ export function MyBetsSection() {
   }, [refreshTrigger, isParlayBuilderOpen, selectedDate]);
 
   const fetchMyData = async () => {
+    refreshUser(); // A settled pick or a parlay taken apart changes the streak too
     // Don't set loading to true if we already have data - prevents jump
     const isInitialLoad = selections.length === 0 && parlays.length === 0;
     if (isInitialLoad) {
@@ -93,9 +96,7 @@ export function MyBetsSection() {
       const parlaysResponse = await api.getParlays(undefined, true, selectedDate, getTimezoneOffset());
       if (parlaysResponse.success && parlaysResponse.data) {
         const data = parlaysResponse.data as { parlays?: Parlay[] };
-        // Filter out invalid parlays (betCount < 2)
-        const validParlays = (data.parlays || []).filter(p => p.betCount >= 2);
-        setParlays(validParlays);
+        setParlays(data.parlays || []);
       } else {
         // Check if there's an error with code
         if (parlaysResponse.error) {

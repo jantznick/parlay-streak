@@ -1,15 +1,18 @@
 import { createContext, useContext, useState, ReactNode } from 'react';
+import { useAuth } from './AuthContext';
 import { api } from '../services/api';
 import type { Parlay, ParlayContextType } from '../interfaces';
 
 const ParlayContext = createContext<ParlayContextType | undefined>(undefined);
 
 export function ParlayProvider({ children }: { children: ReactNode }) {
+  const { refreshUser } = useAuth();
   const [activeParlay, setActiveParlay] = useState<Parlay | null>(null);
   const [isParlayBuilderOpen, setIsParlayBuilderOpen] = useState(false);
 
   const refreshActiveParlay = async () => {
     if (!activeParlay) return;
+    refreshUser(); // Changing a parlay can give an insurance cost back
     
     try {
       const response = await api.getParlay(activeParlay.id);

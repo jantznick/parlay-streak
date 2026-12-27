@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { AuthenticationError } from './errorHandler';
 import { PrismaClient } from '@prisma/client';
+import { isAdminEmail } from '../config/admins';
 
 const prisma = new PrismaClient();
 

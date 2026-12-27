@@ -3,6 +3,7 @@ import { useParlay } from '../../context/ParlayContext';
 import { useBets } from '../../context/BetsContext';
 import { api } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { calculateInsuranceCost } from '@shared/utils/parlay';
 import { ConfirmModal } from '../common/ConfirmModal';
 import type { BetConfig } from '@shared/types/bets';
 import type { Parlay, ParlaySelection } from '../../interfaces';
@@ -193,13 +194,12 @@ export function ParlayBuilder() {
     }
   };
 
-  // Insurance cost comes from backend, but we can display it
-  const getInsuranceCost = () => {
-    if (activeParlay.betCount < 4) return null;
-    return activeParlay.insuranceCost || null;
-  };
-
-  const insuranceCost = getInsuranceCost();
+  // What it costs now, or what was paid
+  const insuranceCost = activeParlay.insured
+    ? activeParlay.insuranceCost
+    : calculateInsuranceCost(activeParlay.betCount, user?.currentStreak ?? 0);
+  // Locked only stops a new insurance; this parlay's own can still be taken off
+  const insuranceBlocked = !activeParlay.insured && !!user?.insuranceLocked;
   const canInsure = activeParlay.betCount >= 4 && !activeParlay.lockedAt;
   const isLocked = activeParlay.lockedAt !== null && activeParlay.lockedAt !== undefined;
 
@@ -315,14 +315,17 @@ export function ParlayBuilder() {
               <label className="text-sm text-slate-300">Insurance</label>
               <button
                 onClick={handleToggleInsurance}
-                disabled={loading || user?.insuranceLocked}
+                role="switch"
+                aria-checked={activeParlay.insured}
+                aria-label="Insurance"
+                disabled={loading || insuranceBlocked}
                 className={`
                   relative w-12 h-6 rounded-full transition
                   ${activeParlay.insured
                     ? 'bg-orange-600'
                     : 'bg-slate-700'
                   }
-                  ${loading || user?.insuranceLocked
+                  ${loading || insuranceBlocked
                     ? 'opacity-50 cursor-not-allowed'
                     : 'cursor-pointer'
                   }
@@ -336,17 +339,15 @@ export function ParlayBuilder() {
                 />
               </button>
             </div>
-            {insuranceCost !== null && (
+            {!insuranceBlocked && (
               <div className="text-xs text-slate-400 space-y-1">
                 <div>Cost: {insuranceCost} streak</div>
-                {activeParlay.insured && (
-                  <div className="text-green-400">
-                    Net if win: +{activeParlay.parlayValue - insuranceCost}
-                  </div>
-                )}
+                <div className={activeParlay.insured ? 'text-green-400' : ''}>
+                  Net if win: {activeParlay.parlayValue < insuranceCost ? '' : '+'}{activeParlay.parlayValue - insuranceCost}
+                </div>
               </div>
             )}
-            {user?.insuranceLocked && !activeParlay.insured && (
+            {insuranceBlocked && (
               <div className="text-xs text-yellow-400">
                 Insurance locked - complete an uninsured pick first
               </div>

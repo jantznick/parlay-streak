@@ -27,18 +27,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  /** Read the player again: the streak or insurance may have changed */
+  const refreshUser = async () => {
+    try {
+      const response = await api.getCurrentUser();
+      if (response.success && response.data?.user) setUser(response.data.user);
+    } catch {
+      // Keep showing what we have
+    }
+  };
+
   const login = async (email: string, password: string) => {
     const response = await api.login(email, password);
-    if (response.success && response.data?.user) {
-      setUser(response.data.user);
-    }
+    // The answer to a sign-in has only part of the player
+    if (response.success) await checkAuth();
   };
 
   const register = async (username: string, email: string, password: string) => {
     const response = await api.register(username, email, password);
-    if (response.success && response.data?.user) {
-      setUser(response.data.user);
-    }
+    if (response.success) await checkAuth();
   };
 
   const logout = async () => {
@@ -47,7 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, checkAuth }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, checkAuth, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

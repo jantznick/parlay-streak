@@ -35,7 +35,7 @@ async function addBet(gameId: string, config: any, sides: string[] = []) {
   });
   const user = await prisma.user.findFirstOrThrow();
   for (const selectedSide of sides) {
-    await prisma.userBetSelection.create({ data: { userId: user.id, betId: bet.id, selectedSide } });
+    await prisma.userBetSelection.create({ data: { userId: user.id, betId: bet.id, selectedSide, status: 'locked' } });
   }
   return bet;
 }

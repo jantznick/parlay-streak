@@ -67,7 +67,7 @@ router.post('/login', requireFeature('AUTH_LOGIN'), authController.login);
 /**
  * Dev-only admin login (no password)
  * 
- * WARNING: This route is automatically disabled in production (see controller).
+ * WARNING: This route only works when NODE_ENV is 'development' (see controller).
  * It is intended for local development to quickly assume an admin identity.
  */
 router.post('/dev-login-admin', authController.devLoginAdmin);

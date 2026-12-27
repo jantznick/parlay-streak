@@ -28,7 +28,7 @@ export function ParlayCard({
     <div className="bg-gradient-to-br from-blue-900/20 to-slate-900 border-2 border-blue-800/50 rounded-lg px-3 py-2 hover:border-blue-700/50 transition-all duration-200">
       <div className="flex items-center gap-3">
         <span className="px-2 py-0.5 bg-blue-600 text-white rounded text-xs font-bold border border-blue-500 flex-shrink-0">
-          {parlay.betCount} LEG PARLAY
+          {parlay.betCount === 1 ? 'PARLAY STARTED' : `${parlay.betCount} LEG PARLAY`}
         </span>
         {parlay.insured && (
           <span className="px-1.5 py-0.5 bg-orange-900/30 text-orange-400 rounded text-xs font-medium border border-orange-600/30 flex-shrink-0">

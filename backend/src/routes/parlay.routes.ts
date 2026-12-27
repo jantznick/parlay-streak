@@ -18,45 +18,12 @@ import {
   formatParlayResponse,
   addInsuranceToParlay
 } from '../utils/parlayHelpers';
+import { calculateParlayValue } from '@shared/utils/parlay';
+import { putInParlay, turnIntoSingle, type ParlayPick } from '../services/picks.service';
 import { cancelInsurance } from '../services/streak.service';
 
 const router = Router();
 const prisma = new PrismaClient();
-
-// Insurance cost lookup table
-const INSURANCE_COSTS = {
-  '0-14': { parlay8: 3, parlay16: 5 },
-  '15-24': { parlay8: 5, parlay16: 8 },
-  '25-34': { parlay8: 6, parlay16: 10 },
-  '35-44': { parlay8: 8, parlay16: 13 },
-  '45+': { parlay8: 9, parlay16: 15 },
-};
-
-/**
- * Calculate insurance cost based on parlay value and current streak
- */
-function getInsuranceCost(parlayValue: number, currentStreak: number): number {
-  let range: keyof typeof INSURANCE_COSTS;
-  if (currentStreak <= 14) range = '0-14';
-  else if (currentStreak <= 24) range = '15-24';
-  else if (currentStreak <= 34) range = '25-34';
-  else if (currentStreak <= 44) range = '35-44';
-  else range = '45+';
-  
-  const costs = INSURANCE_COSTS[range];
-  return parlayValue === 8 ? costs.parlay8 : costs.parlay16;
-}
-
-/**
- * Calculate parlay value based on bet count
- */
-function calculateParlayValue(betCount: number): number {
-  if (betCount === 2) return 2;
-  if (betCount === 3) return 4;
-  if (betCount === 4) return 8;
-  if (betCount === 5) return 16;
-  return 0; // Invalid
-}
 
 /**
  * Validate selectedSide matches bet type
@@ -70,6 +37,22 @@ function validateSelectedSide(betType: string, selectedSide: string): boolean {
     return selectedSide === 'yes' || selectedSide === 'no';
   }
   return false;
+}
+
+/** The pick a request asks for, once it has been checked that it can still be made */
+async function checkPick(body: any, userId: string): Promise<ParlayPick> {
+  const { betId, selectedSide, existingSelectionId } = body;
+  if (existingSelectionId) {
+    const selection = await prisma.userBetSelection.findUnique({
+      where: { id: existingSelectionId },
+      include: { bet: { include: { game: true } } }
+    });
+    validateExistingSelection(selection, userId);
+    return { existingSelectionId };
+  }
+  const bet = await prisma.bet.findUnique({ where: { id: betId }, include: { game: true } });
+  validateNewBet(bet, selectedSide, validateSelectedSide);
+  return { betId, selectedSide };
 }
 
 /**
@@ -100,70 +83,14 @@ router.post('/start', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), async (re
       });
     }
 
-    let selection;
-    
-    // Flow 1: Use existing selection
-    if (existingSelectionId) {
-      selection = await prisma.userBetSelection.findUnique({
-        where: { id: existingSelectionId },
-        include: {
-          bet: {
-            include: {
-              game: true
-            }
-          }
-        }
+    const pick = await checkPick(req.body, userId!);
+
+    const parlay = await prisma.$transaction(async (tx) => {
+      const created = await tx.parlay.create({
+        data: { userId: userId!, betCount: 1, parlayValue: 0, status: 'building' } // No value until 2+ bets
       });
-
-      validateExistingSelection(selection, userId!);
-    } else {
-      // Flow 2: Create new selection
-      const bet = await prisma.bet.findUnique({
-        where: { id: betId },
-        include: {
-          game: true
-        }
-      });
-
-      validateNewBet(bet, selectedSide, validateSelectedSide);
-
-      // Create new UserBetSelection
-      selection = await prisma.userBetSelection.create({
-        data: {
-          userId: userId!,
-          betId,
-          selectedSide,
-          parlayId: null, // Will be set after parlay creation
-          status: 'selected'
-        },
-        include: {
-          bet: {
-            include: {
-              game: true
-            }
-          }
-        }
-      });
-    }
-
-    // Create new Parlay
-    const parlay = await prisma.parlay.create({
-      data: {
-        userId: userId!,
-        betCount: 1,
-        parlayValue: 0, // Invalid until 2+ bets
-        insured: false,
-        insuranceCost: 0,
-        status: 'building'
-      }
-    });
-
-    // Update selection to link to parlay
-    await prisma.userBetSelection.update({
-      where: { id: selection.id },
-      data: {
-        parlayId: parlay.id
-      }
+      await putInParlay(tx, userId!, created.id, pick);
+      return created;
     });
 
     // Get parlay with selections
@@ -175,8 +102,7 @@ router.post('/start', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), async (re
 
     logger.info('Parlay created', {
       userId,
-      parlayId: parlay.id,
-      selectionId: selection.id
+      parlayId: parlay.id
     });
 
     res.json({
@@ -219,74 +145,20 @@ router.post('/:parlayId/add-selection', requireAuth, requireFeature('PUBLIC_BETS
     validateParlayNotLocked(parlay);
     validateParlayNotFull(parlay);
 
-    let selection;
-
-    // Use existing selection or create new one
-    if (existingSelectionId) {
-      selection = await prisma.userBetSelection.findUnique({
-        where: { id: existingSelectionId },
-        include: {
-          bet: {
-            include: {
-              game: true
-            }
-          }
-        }
-      });
-
-      validateExistingSelection(selection, userId!);
-    } else {
-      // Create new selection
-      if (!betId || !selectedSide) {
-        return res.status(400).json({
-          success: false,
-          error: { message: 'betId and selectedSide are required', code: 'VALIDATION_ERROR' }
-        });
-      }
-
-      const bet = await prisma.bet.findUnique({
-        where: { id: betId },
-        include: {
-          game: true
-        }
-      });
-
-      validateNewBet(bet, selectedSide, validateSelectedSide);
-
-      // Create new UserBetSelection
-      selection = await prisma.userBetSelection.create({
-        data: {
-          userId: userId!,
-          betId,
-          selectedSide,
-          parlayId: parlayId,
-          status: 'selected'
-        },
-        include: {
-          bet: {
-            include: {
-              game: true
-            }
-          }
-        }
+    if (!existingSelectionId && (!betId || !selectedSide)) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'betId and selectedSide are required', code: 'VALIDATION_ERROR' }
       });
     }
 
-    // Update selection to link to parlay (if using existing selection)
-    if (existingSelectionId) {
-      await prisma.userBetSelection.update({
-        where: { id: selection.id },
-        data: {
-          parlayId: parlayId
-        }
-      });
-    }
+    const selection = await putInParlay(prisma, userId!, parlayId, await checkPick(req.body, userId!));
 
     // The insurance price depends on the number of bets, so it is taken off and can be bought again
     await cancelInsurance(prisma, parlayId, userId!);
 
     // Update parlay betCount and parlayValue
-    const newBetCount = parlay.selections.length + 1;
+    const newBetCount = await prisma.userBetSelection.count({ where: { parlayId } });
     const newParlayValue = calculateParlayValue(newBetCount);
 
     await prisma.parlay.update({
@@ -395,26 +267,8 @@ router.delete('/:parlayId/selections/:selectionId', requireAuth, requireFeature(
         data: { message: 'Parlay deleted (no picks remaining)' }
       });
     } else if (newBetCount === 1) {
-      // If only 1 bet left, delete parlay and convert remaining selection back to single bet
-      // First, get the remaining selection
-      const remainingSelections = await prisma.userBetSelection.findMany({
-        where: { parlayId }
-      });
-      
-      // Delete parlay (this will set parlayId to null on remaining selection via cascade)
-      await prisma.parlay.delete({
-        where: { id: parlayId }
-      });
-
-      // Explicitly update remaining selection to ensure it's a single bet
-      if (remainingSelections.length > 0) {
-        await prisma.userBetSelection.updateMany({
-          where: { parlayId: null, id: { in: remainingSelections.map(s => s.id) } },
-          data: {
-            status: 'selected'
-          }
-        });
-      }
+      // If only 1 bet is left it is a single bet again
+      await prisma.$transaction((tx) => turnIntoSingle(tx, parlayId));
 
       logger.info('Parlay deleted (converted to single bet)', {
         userId,
@@ -627,7 +481,7 @@ router.patch('/:parlayId', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), asyn
 
     // Handle insurance toggle
     if (insured && !parlay.insured) {
-      await addInsuranceToParlay(prisma, parlay, getInsuranceCost);
+      await addInsuranceToParlay(prisma, parlay);
       logger.info('Insurance added to parlay', {
         userId,
         parlayId,
@@ -690,26 +544,11 @@ router.delete('/:parlayId', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), asy
     // Refund insurance if applicable
     await cancelInsurance(prisma, parlayId, userId!);
 
-    // If parlay has only 1 bet, convert it back to a single bet instead of deleting
-    if (parlay.betCount === 1) {
-      // Update the selection to remove from parlay (convert to single bet)
-      await prisma.userBetSelection.updateMany({
-        where: { parlayId },
-        data: {
-          parlayId: null,
-          status: 'selected'
-        }
-      });
-    } else {
+    await prisma.$transaction(async (tx) => {
+      if (parlay!.selections.length === 1) return turnIntoSingle(tx, parlayId);
       // For multi-bet parlays, delete all selections (delete the bets entirely)
-      await prisma.userBetSelection.deleteMany({
-        where: { parlayId }
-      });
-    }
-
-    // Delete parlay
-    await prisma.parlay.delete({
-      where: { id: parlayId }
+      await tx.userBetSelection.deleteMany({ where: { parlayId } });
+      await tx.parlay.delete({ where: { id: parlayId } });
     });
 
     logger.info('Parlay deleted', {

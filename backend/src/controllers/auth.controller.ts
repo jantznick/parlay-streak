@@ -6,10 +6,14 @@ import prisma from '../config/database';
 import { ValidationError, AuthenticationError } from '../middleware/errorHandler';
 import { AUTH_VALIDATION } from '@shared/validation/auth';
 import { sendMagicLinkEmail, sendVerificationEmail, sendPasswordResetEmail } from '../utils/email';
+import { adminEmails, isAdminEmail } from '../config/admins';
 import { appUrl } from '../config/addresses';
 import { logger } from '../utils/logger';
 
 // Validation schemas using shared constants
+/** Email addresses are the same in upper and lower case, and are saved in lower case */
+const emailAddress = Joi.string().trim().lowercase().email().required();
+
 const registerSchema = Joi.object({
   username: Joi.string()
     .alphanum()
@@ -19,7 +23,7 @@ const registerSchema = Joi.object({
     .messages({
       'string.alphanum': AUTH_VALIDATION.username.patternMessage,
     }),
-  email: Joi.string().email().required(),
+  email: emailAddress,
   password: Joi.string()
     .min(AUTH_VALIDATION.password.minLength)
     .max(AUTH_VALIDATION.password.maxLength)
@@ -27,12 +31,12 @@ const registerSchema = Joi.object({
 });
 
 const loginSchema = Joi.object({
-  email: Joi.string().email().required(),
+  email: emailAddress,
   password: Joi.string().required(),
 });
 
 const magicLinkSchema = Joi.object({
-  email: Joi.string().email().required(),
+  email: emailAddress,
   username: Joi.string()
     .alphanum()
     .min(AUTH_VALIDATION.username.minLength)
@@ -44,7 +48,7 @@ const magicLinkSchema = Joi.object({
 });
 
 const forgotPasswordSchema = Joi.object({
-  email: Joi.string().email().required(),
+  email: emailAddress,
 });
 
 const resetPasswordSchema = Joi.object({
@@ -68,7 +72,7 @@ const updateUsernameSchema = Joi.object({
 });
 
 const updateEmailSchema = Joi.object({
-  email: Joi.string().email().required(),
+  email: emailAddress,
 });
 
 const updatePasswordSchema = Joi.object({
@@ -237,7 +241,7 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
 /**
  * Development-only admin login helper
  * 
- * - Enabled only when NODE_ENV !== 'production'
+ * - Enabled only when NODE_ENV is exactly 'development'
  * - Finds (or creates) a user whose email is in ADMIN_EMAILS
  * - Logs the user in by setting the session, without requiring a password
  *
@@ -245,21 +249,17 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
  */
 export const devLoginAdmin = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    if (process.env.NODE_ENV === 'production') {
+    if (process.env.NODE_ENV !== 'development') {
       return res.status(403).json({
         success: false,
-        error: { message: 'Dev admin login is disabled in production', code: 'FORBIDDEN' },
+        error: { message: 'Dev admin login only works in development', code: 'FORBIDDEN' },
       });
     }
 
-    const adminEmails =
-      process.env.ADMIN_EMAILS?.split(',').map((email) => email.trim()).filter(Boolean) || [];
-
-    if (adminEmails.length === 0) {
+    const [targetEmail] = adminEmails();
+    if (!targetEmail) {
       throw new ValidationError('ADMIN_EMAILS env variable is not configured');
     }
-
-    const targetEmail = adminEmails[0];
 
     // Try to find existing admin user
     let user = await prisma.user.findUnique({
@@ -374,8 +374,7 @@ export const getCurrentUser = async (req: Request, res: Response, next: NextFunc
     const leaderboardRank = usersAhead + 1;
 
     // Check if user is admin
-    const adminEmails = process.env.ADMIN_EMAILS?.split(',').map(email => email.trim()) || [];
-    const isAdmin = adminEmails.includes(user.email);
+    const isAdmin = isAdminEmail(user.email);
 
     res.json({
       success: true,
