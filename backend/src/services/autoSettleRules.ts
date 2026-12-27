@@ -159,6 +159,7 @@ export function canSettleDuringGame(config: BetConfig, gameData: any, game: Sett
   const competition = findCompetition(gameData);
   const plays = gameData?.plays;
   if (!period || !competition || !Array.isArray(plays)) return false;
+  if (participantsOf(config).some((p) => sport.judgedMetrics?.includes(p.metric))) return false;
   if (String(gameData.header.id) !== String(game.externalId) || !hasSavedTeams(competition, game)) return false;
   if (competition.status?.type?.state !== 'in') return false; // Being played: not suspended
 

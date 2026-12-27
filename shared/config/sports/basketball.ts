@@ -115,6 +115,8 @@ export const BASKETBALL_CONFIG: SportConfig = {
   endPeriodPlay: END_PERIOD,
   // ESPN counts the 2nd half and overtime with the game
   lastPeriods: { Q1: 1, Q2: 2, H1: 2, Q3: 3, Q4: 4 },
+  // Seen live: a block in the 2nd quarter was credited in the 3rd, and one in the 3rd taken back in the 4th
+  judgedMetrics: ['rebounds', 'assists', 'steals', 'blocks', 'turnovers'],
   minPeriods: 4,
   canEndWithoutScore: false,
   getResolutionUTCTime: BOX.endOf,

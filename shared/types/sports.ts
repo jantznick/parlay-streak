@@ -72,6 +72,8 @@ export interface SportConfig {
   endPeriodPlay: string;
   /** Picks on these are settled when that period is over; the others after the game */
   lastPeriods: Partial<Record<TimePeriod, number>>;
+  /** Numbers the scorer still changes after the period is over, so picks on them always wait for the end of the game */
+  judgedMetrics?: string[];
   /** A finished game has at least this many period scores */
   minPeriods: number;
   /** Whether a team can finish with a score of 0 */

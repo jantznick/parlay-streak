@@ -282,11 +282,14 @@ test('a quarter result that is different at the end of the game is listed once a
 test('totals that do not add up after the game leave a settled quarter alone', options, async () => {
   const data = fixture('final-overtime');
   const game = await addGame(data);
-  const bet = await addBet(game.id, line(participant('PLAYER', TATUM, 'rebounds', 'Q1'), 0.5), ['over']);
+  const bet = await addBet(game.id, line(participant('PLAYER', TATUM, 'points', 'Q1'), 0.5), ['over']);
+  const judged = await addBet(game.id, line(participant('PLAYER', TATUM, 'rebounds', 'Q1'), 0.5), []);
   const end = endOfPeriod(data, 1);
   await runAutoSettle(prisma, sourceOf(duringGame(data, end + 2)), new Date(new Date(data.plays[end].wallclock).getTime() + 6 * 60_000));
   const settled = await readBet(bet.id);
   assert.notEqual(settled.outcome, 'pending');
+  // The scorer may still give a rebound to someone else
+  assert.equal((await readBet(judged.id)).outcome, 'pending');
   await prisma.bet.updateMany({ data: { lastFetchedAt: null } });
   const broken = fixture('final-overtime');
   broken.boxscore.players = [];
