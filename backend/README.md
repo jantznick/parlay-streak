@@ -114,7 +114,7 @@ Schedules, scores and rosters come from one replaceable part, `src/services/spor
 
 ## Automatic settling
 
-While the server runs, it checks started NBA games every 5 minutes and settles comparison and over/under bets by itself: teams or players, with or without a spread, for the full game, a quarter, a half or overtime. Results come from ESPN's free game summary, the same source as the admin Resolve button. Nothing is settled before the game is final, quarter bets included, because baskets are sometimes corrected later in the game.
+While the server runs, it checks started NBA, NHL, NFL and college basketball games every 5 minutes and settles comparison and over/under bets by itself: teams or players, with or without a spread, for the full game, a quarter, a half or overtime. Results come from ESPN's free game summary, the same source as the admin Resolve button. A bet on a quarter, half or period is settled once that is over and the next one has started (or 10 minutes later), and compared with the final numbers after the game. In basketball that goes for points and shots only: rebounds, assists, steals, blocks and turnovers are the scorer's judgement and still change during the game, so those wait for the end.
 
 | Number | Read from | Settled after the last play | Checked against |
 |--------|-----------|-----------------------------|-----------------|
