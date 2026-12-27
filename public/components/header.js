@@ -16,7 +16,6 @@ class ParlayStreakHeader extends HTMLElement {
                 <a href="#how-it-works" class="text-gray-300 hover:text-orange-600 transition">How It Works</a>
                 <a href="#mechanics" class="text-gray-300 hover:text-orange-600 transition">Game Mechanics</a>
                 <a href="#leaderboards" class="text-gray-300 hover:text-orange-600 transition">Leaderboards</a>
-                <a href="#examples" class="text-gray-300 hover:text-orange-600 transition">Examples</a>
                 <a href="#todays-bets" class="text-gray-300 hover:text-orange-600 transition">Today's Bets</a>
               </div>
               <div>
