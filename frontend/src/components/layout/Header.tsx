@@ -50,7 +50,7 @@ export function Header({ title }: HeaderProps) {
               </span>
               {user.isAdmin && (
                 <Link
-                  to="/admin/bets"
+                  to="/admin/picks"
                   className="px-3 sm:px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition font-medium text-sm sm:text-base"
                 >
                   <span className="hidden sm:inline">Admin</span>

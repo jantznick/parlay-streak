@@ -26,7 +26,7 @@ export function getWinningSide(config: BetConfig, resolution: ResolutionResult):
     right = snapshot?.threshold;
     sides = ['over', 'under'];
   } else {
-    throw new Error(`Cannot tell the winning side of a ${config.type} bet`);
+    throw new Error(`Cannot tell the winning side of a ${config.type} pick`);
   }
 
   // Without this check a missing number would look like a push.
@@ -93,9 +93,9 @@ export function findHandResultProblem(
   result: HandResult,
   now: Date
 ): string | null {
-  if (!hasGameStarted(game)) return 'The game has not started yet. Until then, edit or delete the bet.';
+  if (!hasGameStarted(game)) return 'The game has not started yet. Until then, edit or delete the pick.';
   if (result === 'void') return null;
-  if (game.status === 'postponed' || game.status === 'canceled') return `The game is ${game.status}. The bet can only be voided.`;
+  if (game.status === 'postponed' || game.status === 'canceled') return `The game is ${game.status}. The pick can only be voided.`;
   // ESPN's status can be missing or stuck, so after half a day the admin's word is enough.
   if (game.status !== 'completed' && now.getTime() - game.startTime.getTime() < OVERDUE_MS) {
     return 'The game is not listed as finished. A result can be entered once it is, or 12 hours after the start.';

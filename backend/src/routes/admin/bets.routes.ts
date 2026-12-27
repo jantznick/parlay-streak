@@ -126,7 +126,7 @@ router.post('/', requireAuth, requireAdmin, requireFeature('ADMIN_BET_MANAGEMENT
     logger.error('Error creating bet', { error });
     res.status(500).json({
       success: false,
-      error: { message: error.message || 'Failed to create bet', code: 'SERVER_ERROR' }
+      error: { message: error.message || 'Failed to create pick', code: 'SERVER_ERROR' }
     });
   }
 });
@@ -162,7 +162,7 @@ router.get('/needs-review', requireAuth, requireAdmin, requireFeature('ADMIN_BET
     logger.error('Error loading bets that need review', { error });
     res.status(500).json({
       success: false,
-      error: { message: error.message || 'Failed to load bets that need review', code: 'SERVER_ERROR' }
+      error: { message: error.message || 'Failed to load picks that need review', code: 'SERVER_ERROR' }
     });
   }
 });
@@ -186,7 +186,7 @@ router.patch('/:betId', requireAuth, requireAdmin, requireFeature('ADMIN_BET_MAN
     if (!bet) {
       return res.status(404).json({
         success: false,
-        error: { message: 'Bet not found', code: 'NOT_FOUND' }
+        error: { message: 'Pick not found', code: 'NOT_FOUND' }
       });
     }
 
@@ -224,7 +224,7 @@ router.patch('/:betId', requireAuth, requireAdmin, requireFeature('ADMIN_BET_MAN
     logger.error('Error updating bet', { error });
     res.status(500).json({
       success: false,
-      error: { message: error.message || 'Failed to update bet', code: 'SERVER_ERROR' }
+      error: { message: error.message || 'Failed to update pick', code: 'SERVER_ERROR' }
     });
   }
 });
@@ -250,13 +250,13 @@ router.delete('/:betId', requireAuth, requireAdmin, requireFeature('ADMIN_BET_MA
 
     res.json({
       success: true,
-      data: { message: 'Bet deleted successfully' }
+      data: { message: 'Pick deleted successfully' }
     });
   } catch (error: any) {
     logger.error('Error deleting bet', { error });
     res.status(500).json({
       success: false,
-      error: { message: error.message || 'Failed to delete bet', code: 'SERVER_ERROR' }
+      error: { message: error.message || 'Failed to delete pick', code: 'SERVER_ERROR' }
     });
   }
 });
@@ -308,7 +308,7 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
     if (!bet) {
       return res.status(404).json({
         success: false,
-        error: { message: 'Bet not found', code: 'NOT_FOUND' }
+        error: { message: 'Pick not found', code: 'NOT_FOUND' }
       });
     }
 
@@ -319,7 +319,7 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
       return res.status(400).json({
         success: false,
         error: {
-          message: `Bet is already resolved with outcome: ${bet.outcome}`,
+          message: `Pick is already resolved with outcome: ${bet.outcome}`,
           code: 'ALREADY_RESOLVED',
           currentOutcome: bet.outcome
         }
@@ -349,7 +349,7 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
       return res.status(400).json({
         success: false,
         error: { 
-          message: `Game is ${gameStatus}. Cannot resolve bets for ${gameStatus} games`,
+          message: `Game is ${gameStatus}. Cannot resolve picks for ${gameStatus} games`,
           code: 'GAME_INVALID_STATUS',
           gameStatus
         }
@@ -481,7 +481,7 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
         if (!voided) {
           return res.status(400).json({
             success: false,
-            error: { message: 'Bet was already resolved', code: 'ALREADY_RESOLVED' }
+            error: { message: 'Pick was already resolved', code: 'ALREADY_RESOLVED' }
           });
         }
         await applySettledResults(prisma);
@@ -504,7 +504,7 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
       return res.status(500).json({
         success: false,
         error: { 
-          message: `Error during bet resolution: ${error.message || 'Unknown error'}`,
+          message: `Error during pick resolution: ${error.message || 'Unknown error'}`,
           code: 'RESOLUTION_ERROR',
           details: error.message
         }
@@ -517,7 +517,7 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
       return res.status(400).json({
         success: false,
         error: { 
-          message: resolutionResult.reason || 'Bet cannot be resolved at this time',
+          message: resolutionResult.reason || 'Pick cannot be resolved at this time',
           code: 'RESOLUTION_FAILED',
           details: resolutionResult
         }
@@ -529,7 +529,7 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
     if (!saved) {
       return res.status(400).json({
         success: false,
-        error: { message: 'Bet was already resolved', code: 'ALREADY_RESOLVED' }
+        error: { message: 'Pick was already resolved', code: 'ALREADY_RESOLVED' }
       });
     }
     const { bet: updatedBet, updatedSelections } = saved;
@@ -553,7 +553,7 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
     logger.error('Error resolving bet', { error, betId: req.params.betId });
     res.status(500).json({
       success: false,
-      error: { message: error.message || 'Failed to resolve bet', code: 'SERVER_ERROR' }
+      error: { message: error.message || 'Failed to resolve pick', code: 'SERVER_ERROR' }
     });
   }
 });
@@ -571,7 +571,7 @@ async function readHandEntry(req: Request, res: Response) {
   }
   const bet = await prisma.bet.findUnique({ where: { id: req.params.betId }, include: { game: true } });
   if (!bet) {
-    refuse(res, 404, 'NOT_FOUND', 'Bet not found');
+    refuse(res, 404, 'NOT_FOUND', 'Pick not found');
     return null;
   }
   const allowed = handResultsFor(bet.betType);
@@ -599,21 +599,21 @@ router.post('/:betId/settle-by-hand', requireAuth, requireAdmin, requireFeature(
     if (!read) return;
     const { bet, entry } = read;
     if (bet.outcome !== 'pending') {
-      return refuse(res, 400, 'ALREADY_RESOLVED', `Bet is already resolved with outcome: ${bet.outcome}`);
+      return refuse(res, 400, 'ALREADY_RESOLVED', `Pick is already resolved with outcome: ${bet.outcome}`);
     }
     const now = new Date();
     const problem = findHandResultProblem(bet.game, entry.result, now);
     if (problem) return refuse(res, 400, 'TOO_EARLY', problem);
 
     const saved = await settleByHand(prisma, bet, entry, now);
-    if (!saved) return refuse(res, 400, 'ALREADY_RESOLVED', 'Bet was already resolved');
+    if (!saved) return refuse(res, 400, 'ALREADY_RESOLVED', 'Pick was already resolved');
     await applySettledResults(prisma);
 
     logger.info('Bet settled by hand', { betId: bet.id, result: entry.result, reason: entry.reason, adminId: entry.admin.id, updatedSelections: saved.updatedSelections });
     res.json({ success: true, data: saved });
   } catch (error: any) {
     logger.error('Error settling bet by hand', { error, betId: req.params.betId });
-    refuse(res, 500, 'SERVER_ERROR', error.message || 'Failed to settle bet');
+    refuse(res, 500, 'SERVER_ERROR', error.message || 'Failed to settle pick');
   }
 });
 
@@ -629,19 +629,19 @@ router.post('/:betId/correct', requireAuth, requireAdmin, requireFeature('ADMIN_
     const read = await readHandEntry(req, res);
     if (!read) return;
     const { bet, entry } = read;
-    if (bet.outcome === 'pending') return refuse(res, 400, 'NOT_SETTLED', 'This bet is not settled yet');
+    if (bet.outcome === 'pending') return refuse(res, 400, 'NOT_SETTLED', 'This pick is not settled yet');
     // The same limits as for a new result: a bet voided during the game has to wait for its end
     const problem = findHandResultProblem(bet.game, entry.result, new Date());
     if (problem) return refuse(res, 400, 'TOO_EARLY', problem);
 
     const saved = await correctResult(prisma, bet.id, entry);
-    if (!saved) return refuse(res, 400, 'SAME_RESULT', 'The bet already has this result');
+    if (!saved) return refuse(res, 400, 'SAME_RESULT', 'The pick already has this result');
 
     logger.info('Settled bet corrected', { betId: bet.id, result: entry.result, reason: entry.reason, adminId: entry.admin.id, players: saved.players });
     res.json({ success: true, data: saved });
   } catch (error: any) {
     logger.error('Error correcting bet', { error, betId: req.params.betId });
-    refuse(res, 500, 'SERVER_ERROR', error.message || 'Failed to correct bet');
+    refuse(res, 500, 'SERVER_ERROR', error.message || 'Failed to correct pick');
   }
 });
 

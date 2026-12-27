@@ -507,7 +507,7 @@ export function BetModal({ game, rosterData, bet, onClose, onBetCreated, onBetUp
           threshold
         } as ThresholdConfig;
       } else {
-        setError('Invalid bet type');
+        setError('Invalid pick type');
         setLoading(false);
         return;
       }
@@ -524,7 +524,7 @@ export function BetModal({ game, rosterData, bet, onClose, onBetCreated, onBetUp
           onBetUpdated?.();
           onClose();
         } else {
-          setError(response.error?.message || 'Failed to update bet');
+          setError(response.error?.message || 'Failed to update pick');
         }
       } else {
         // Create new bet
@@ -534,11 +534,11 @@ export function BetModal({ game, rosterData, bet, onClose, onBetCreated, onBetUp
           onBetCreated?.();
           onClose();
         } else {
-          setError(response.error?.message || 'Failed to create bet');
+          setError(response.error?.message || 'Failed to create pick');
         }
       }
     } catch (error: any) {
-      setError(error.message || (isEditMode ? 'Failed to update bet' : 'Failed to create bet'));
+      setError(error.message || (isEditMode ? 'Failed to update pick' : 'Failed to create pick'));
     } finally {
       setLoading(false);
     }
@@ -548,7 +548,7 @@ export function BetModal({ game, rosterData, bet, onClose, onBetCreated, onBetUp
     <Modal
       isOpen={true}
       onClose={onClose}
-      title={isEditMode ? 'Edit Bet' : 'Create Bet'}
+      title={isEditMode ? 'Edit Pick' : 'Create Pick'}
       subtitle={`${game.awayTeam} @ ${game.homeTeam}`}
       size="xl"
       footer={
@@ -564,7 +564,7 @@ export function BetModal({ game, rosterData, bet, onClose, onBetCreated, onBetUp
             disabled={loading}
             className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-700 disabled:text-slate-500 text-white rounded-lg transition font-medium"
           >
-            {loading ? (isEditMode ? 'Updating...' : 'Creating...') : (isEditMode ? 'Update Bet' : 'Create Bet')}
+            {loading ? (isEditMode ? 'Updating...' : 'Creating...') : (isEditMode ? 'Update Pick' : 'Create Pick')}
           </button>
         </div>
       }
@@ -598,7 +598,7 @@ export function BetModal({ game, rosterData, bet, onClose, onBetCreated, onBetUp
           {/* Bet Type Selector */}
           <div>
             <label className="block text-sm font-medium text-slate-300 mb-2">
-              Bet Type
+              Pick Type
             </label>
             <select
               value={betType}

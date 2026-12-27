@@ -166,7 +166,7 @@ async function sendProductionWelcomeEmail(email: string, username: string): Prom
               <strong>What's next?</strong>
             </p>
             <ul style="color: #4b5563; font-size: 14px; padding-left: 20px;">
-              <li>Browse today's available bets</li>
+              <li>Browse today's available picks</li>
               <li>Create your first parlay</li>
               <li>Build your streak and climb the leaderboard</li>
             </ul>
@@ -177,7 +177,7 @@ async function sendProductionWelcomeEmail(email: string, username: string): Prom
         </body>
         </html>
       `,
-      text: `Welcome to Parlay Streak!\n\nWelcome, ${username}!\n\nThank you for joining Parlay Streak! We're excited to have you on board.\n\nStart building your streak by creating parlays and competing with friends. The longer your streak, the more points you earn!\n\nGo to Dashboard: ${appUrl('/')}\n\nWhat's next?\n- Browse today's available bets\n- Create your first parlay\n- Build your streak and climb the leaderboard\n\nIf you have any questions, feel free to reach out to our support team.`,
+      text: `Welcome to Parlay Streak!\n\nWelcome, ${username}!\n\nThank you for joining Parlay Streak! We're excited to have you on board.\n\nStart building your streak by creating parlays and competing with friends. The longer your streak, the more points you earn!\n\nGo to Dashboard: ${appUrl('/')}\n\nWhat's next?\n- Browse today's available picks\n- Create your first parlay\n- Build your streak and climb the leaderboard\n\nIf you have any questions, feel free to reach out to our support team.`,
     });
 
     logger.info(`Welcome email sent to ${email} via Resend`);

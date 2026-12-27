@@ -61,7 +61,7 @@ export function hasGameStarted(game: { status: string; startTime: Date }): boole
  * Validates that a game has not started
  * @throws Error with 400 status if game has started
  */
-export function validateGameNotStarted(game: any, context: string = 'Cannot add bets from games that have already started'): void {
+export function validateGameNotStarted(game: any, context: string = 'Cannot add picks from games that have already started'): void {
   if (hasGameStarted(game)) {
     const error: any = new Error(context);
     error.status = 400;
@@ -96,7 +96,7 @@ export function validateExistingSelection(selection: any, userId: string): void 
     throw error;
   }
 
-  validateGameNotStarted(selection.bet.game, 'Cannot add bets from games that have already started');
+  validateGameNotStarted(selection.bet.game, 'Cannot add picks from games that have already started');
 }
 
 /**
@@ -105,37 +105,37 @@ export function validateExistingSelection(selection: any, userId: string): void 
  */
 export function validateNewBet(bet: any, selectedSide: string, validateSelectedSide: (betType: string, selectedSide: string) => boolean): void {
   if (!bet) {
-    const error: any = new Error('Bet not found');
+    const error: any = new Error('Pick not found');
     error.status = 404;
     error.code = 'NOT_FOUND';
     throw error;
   }
 
   if (bet.outcome !== 'pending') {
-    const error: any = new Error('Bet is no longer available for selection');
+    const error: any = new Error('Pick is no longer available for selection');
     error.status = 400;
     error.code = 'BET_UNAVAILABLE';
     throw error;
   }
 
   if (bet.visibleFrom && bet.visibleFrom > new Date()) {
-    const error: any = new Error('Bet is not yet visible');
+    const error: any = new Error('Pick is not yet visible');
     error.status = 400;
     error.code = 'BET_NOT_VISIBLE';
     throw error;
   }
 
   if (bet.closedReason) {
-    const error: any = new Error(`This bet takes no new picks. ${bet.closedReason}`);
+    const error: any = new Error(`This one takes no new picks. ${bet.closedReason}`);
     error.status = 400;
     error.code = 'BET_CLOSED';
     throw error;
   }
 
-  validateGameNotStarted(bet.game, 'Cannot select bets for games that have already started');
+  validateGameNotStarted(bet.game, 'Cannot make picks for games that have already started');
 
   if (!validateSelectedSide(bet.betType, selectedSide)) {
-    const error: any = new Error(`Invalid selectedSide for bet type ${bet.betType}`);
+    const error: any = new Error(`Invalid selectedSide for pick type ${bet.betType}`);
     error.status = 400;
     error.code = 'VALIDATION_ERROR';
     throw error;
@@ -148,7 +148,7 @@ export function validateNewBet(bet: any, selectedSide: string, validateSelectedS
  */
 export function validateParlayNotFull(parlay: any): void {
   if (parlay.selections.length >= 5) {
-    const error: any = new Error('Parlay already has maximum number of bets (5)');
+    const error: any = new Error('Parlay already has maximum number of picks (5)');
     error.status = 400;
     error.code = 'VALIDATION_ERROR';
     throw error;

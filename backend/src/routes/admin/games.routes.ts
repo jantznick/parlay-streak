@@ -409,7 +409,7 @@ router.put('/:gameId/bets/reorder', requireAuth, requireAdmin, requireFeature('A
     logger.error('Error reordering bets', { error });
     res.status(500).json({
       success: false,
-      error: { message: error.message || 'Failed to reorder bets', code: 'SERVER_ERROR' }
+      error: { message: error.message || 'Failed to reorder picks', code: 'SERVER_ERROR' }
     });
   }
 });

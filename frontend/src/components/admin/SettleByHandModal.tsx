@@ -69,7 +69,7 @@ export function SettleByHandModal({ bet, game, onClose, onSettled }: SettleByHan
         </label>
         <p className="text-xs text-slate-400">
           {correcting
-            ? "The points, parlays and streaks of everyone who picked this bet are worked out again right away."
+            ? "The points, parlays and streaks of everyone who chose a side are worked out again right away."
             : "Players' streaks and parlays are updated right away."}
         </p>
         {error && <p className="text-sm text-red-400">{error}</p>}

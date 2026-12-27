@@ -168,7 +168,7 @@ export function StreakHistoryCard({ group }: StreakHistoryCardProps) {
           <View className="w-full bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xl shadow-slate-900/20 dark:shadow-none">
             <View className="flex-row items-center justify-between p-4 border-b border-slate-200 dark:border-slate-800">
               <Text className="text-slate-900 dark:text-white font-bold text-lg">
-                Bet Details
+                Pick Details
               </Text>
               <TouchableOpacity onPress={() => setViewingBet(null)} className="p-2">
                 <Ionicons name="close" size={24} color="#64748b" />

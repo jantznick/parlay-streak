@@ -166,7 +166,7 @@ export async function buyInsurance(
     const user = await lockUser(tx, userId);
     const parlay = await tx.parlay.findUniqueOrThrow({ where: { id: parlayId } });
     if (user.insuranceLocked || parlay.insured) {
-      throw Object.assign(new Error('Insurance is locked. Complete an uninsured bet first.'), {
+      throw Object.assign(new Error('Insurance is locked. Complete an uninsured pick first.'), {
         status: 400,
         code: 'INSURANCE_LOCKED',
       });

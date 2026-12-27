@@ -354,10 +354,10 @@ export function ParlayBuilder() {
           }
         }
       } else {
-        showToast(response.error?.message || 'Failed to remove bet', 'error');
+        showToast(response.error?.message || 'Failed to remove pick', 'error');
       }
     } catch (err: any) {
-      showToast(err.message || 'Failed to remove bet', 'error');
+      showToast(err.message || 'Failed to remove pick', 'error');
     } finally {
       setRemovingId(null);
     }
@@ -390,7 +390,7 @@ export function ParlayBuilder() {
 
   const handleSaveParlay = async () => {
     if (!activeParlay || activeParlay.betCount < 2) {
-      showToast('Parlay must have at least 2 bets', 'error');
+      showToast('Parlay must have at least 2 picks', 'error');
       return;
     }
 
@@ -508,7 +508,7 @@ export function ParlayBuilder() {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <View style={{ backgroundColor: '#2563eb', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}>
                   <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>
-                    {activeParlay.betCount} {activeParlay.betCount === 1 ? 'Bet' : 'Bets'}
+                    {activeParlay.betCount} {activeParlay.betCount === 1 ? 'Pick' : 'Picks'}
                   </Text>
                 </View>
                 <Text style={{ color: '#fb923c', fontWeight: 'bold', fontSize: 18 }}>
@@ -559,7 +559,7 @@ export function ParlayBuilder() {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
                 <View style={{ backgroundColor: '#2563eb', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}>
                   <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>
-                    {activeParlay.betCount} {activeParlay.betCount === 1 ? 'Bet' : 'Bets'}
+                    {activeParlay.betCount} {activeParlay.betCount === 1 ? 'Pick' : 'Picks'}
                   </Text>
                 </View>
                 <Text style={{ color: '#fb923c', fontWeight: 'bold', fontSize: 18 }}>
@@ -580,7 +580,7 @@ export function ParlayBuilder() {
             {activeParlay.betCount === 1 && (
               <View style={{ backgroundColor: isDark ? 'rgba(161, 98, 7, 0.3)' : 'rgba(161, 98, 7, 0.1)', borderWidth: 1, borderColor: '#a16207', borderRadius: 12, padding: 12, marginBottom: 16 }}>
                 <Text style={{ color: isDark ? '#fbbf24' : '#ca8a04', fontSize: 13 }}>
-                  Add at least one more bet to create a valid parlay, or tap ✕ to cancel.
+                  Add at least one more pick to create a valid parlay, or tap ✕ to cancel.
                 </Text>
               </View>
             )}
@@ -798,7 +798,7 @@ export function ParlayBuilder() {
               Save Parlay?
             </Text>
             <Text style={{ color: isDark ? '#94a3b8' : '#64748b', fontSize: 14, textAlign: 'center', marginBottom: 24 }}>
-              You have {activeParlay?.betCount} bets in your parlay worth +{activeParlay?.parlayValue} points.
+              You have {activeParlay?.betCount} picks in your parlay worth +{activeParlay?.parlayValue} points.
             </Text>
             
             <View style={{ gap: 10 }}>

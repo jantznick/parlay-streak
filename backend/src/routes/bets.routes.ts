@@ -87,7 +87,7 @@ router.get('/today', requireFeature('PUBLIC_BETS_VIEW'), async (req: Request, re
     logger.error('Error fetching today\'s bets', { error });
     res.status(500).json({
       success: false,
-      error: { message: error.message || 'Failed to fetch bets', code: 'SERVER_ERROR' }
+      error: { message: error.message || 'Failed to fetch picks', code: 'SERVER_ERROR' }
     });
   }
 });
@@ -104,7 +104,7 @@ router.get('/samples', requireFeature('PUBLIC_BETS_VIEW'), async (req: Request, 
     res.json({ success: true, data: { games: await getSampleGames(prisma) } });
   } catch (error: any) {
     logger.error('Error fetching sample bets', { error });
-    res.status(500).json({ success: false, error: { message: 'Failed to fetch bets', code: 'SERVER_ERROR' } });
+    res.status(500).json({ success: false, error: { message: 'Failed to fetch picks', code: 'SERVER_ERROR' } });
   }
 });
 
@@ -187,7 +187,7 @@ router.post('/:betId/select', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), a
     if (!bet) {
       return res.status(404).json({
         success: false,
-        error: { message: 'Bet not found', code: 'NOT_FOUND' }
+        error: { message: 'Pick not found', code: 'NOT_FOUND' }
       });
     }
 
@@ -195,7 +195,7 @@ router.post('/:betId/select', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), a
     if (bet.outcome !== 'pending') {
       return res.status(400).json({
         success: false,
-        error: { message: 'Bet is no longer available for selection', code: 'BET_UNAVAILABLE' }
+        error: { message: 'Pick is no longer available for selection', code: 'BET_UNAVAILABLE' }
       });
     }
 
@@ -203,14 +203,14 @@ router.post('/:betId/select', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), a
     if (bet.visibleFrom && bet.visibleFrom > new Date()) {
       return res.status(400).json({
         success: false,
-        error: { message: 'Bet is not yet visible', code: 'BET_NOT_VISIBLE' }
+        error: { message: 'Pick is not yet visible', code: 'BET_NOT_VISIBLE' }
       });
     }
 
     if (bet.closedReason) {
       return res.status(400).json({
         success: false,
-        error: { message: `This bet takes no new picks. ${bet.closedReason}`, code: 'BET_CLOSED' }
+        error: { message: `This one takes no new picks. ${bet.closedReason}`, code: 'BET_CLOSED' }
       });
     }
 
@@ -218,7 +218,7 @@ router.post('/:betId/select', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), a
     if (hasGameStarted(bet.game)) {
       return res.status(400).json({
         success: false,
-        error: { message: 'Cannot select bets for games that have already started', code: 'GAME_STARTED' }
+        error: { message: 'Cannot make picks for games that have already started', code: 'GAME_STARTED' }
       });
     }
 
@@ -231,7 +231,7 @@ router.post('/:betId/select', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), a
         return res.status(400).json({
           success: false,
           error: { 
-            message: 'For COMPARISON bets, selectedSide must be "participant_1" or "participant_2"', 
+            message: 'For COMPARISON picks, selectedSide must be "participant_1" or "participant_2"', 
             code: 'VALIDATION_ERROR' 
           }
         });
@@ -241,7 +241,7 @@ router.post('/:betId/select', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), a
         return res.status(400).json({
           success: false,
           error: { 
-            message: 'For THRESHOLD bets, selectedSide must be "over" or "under"', 
+            message: 'For THRESHOLD picks, selectedSide must be "over" or "under"', 
             code: 'VALIDATION_ERROR' 
           }
         });
@@ -251,7 +251,7 @@ router.post('/:betId/select', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), a
         return res.status(400).json({
           success: false,
           error: { 
-            message: 'For EVENT bets, selectedSide must be "yes" or "no"', 
+            message: 'For EVENT picks, selectedSide must be "yes" or "no"', 
             code: 'VALIDATION_ERROR' 
           }
         });
@@ -301,7 +301,7 @@ router.post('/:betId/select', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), a
     logger.error('Error creating bet selection', { error, betId: req.params.betId });
     res.status(500).json({
       success: false,
-      error: { message: error.message || 'Failed to create bet selection', code: 'SERVER_ERROR' }
+      error: { message: error.message || 'Failed to create pick', code: 'SERVER_ERROR' }
     });
   }
 });
@@ -462,7 +462,7 @@ router.get('/my-selections', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), as
     logger.error('Error fetching user bet selections', { error });
     res.status(500).json({
       success: false,
-      error: { message: error.message || 'Failed to fetch bet selections', code: 'SERVER_ERROR' }
+      error: { message: error.message || 'Failed to fetch picks', code: 'SERVER_ERROR' }
     });
   }
 });
@@ -518,7 +518,7 @@ router.delete('/selections/:selectionId', requireAuth, requireFeature('PUBLIC_BE
     if (!selection) {
       return res.status(404).json({
         success: false,
-        error: { message: 'Bet selection not found', code: 'NOT_FOUND' }
+        error: { message: 'Pick not found', code: 'NOT_FOUND' }
       });
     }
 
@@ -559,13 +559,13 @@ router.delete('/selections/:selectionId', requireAuth, requireFeature('PUBLIC_BE
 
     res.json({
       success: true,
-      data: { message: 'Bet selection deleted successfully' }
+      data: { message: 'Pick deleted successfully' }
     });
   } catch (error: any) {
     logger.error('Error deleting bet selection', { error, selectionId: req.params.selectionId });
     res.status(500).json({
       success: false,
-      error: { message: error.message || 'Failed to delete bet selection', code: 'SERVER_ERROR' }
+      error: { message: error.message || 'Failed to delete pick', code: 'SERVER_ERROR' }
     });
   }
 });

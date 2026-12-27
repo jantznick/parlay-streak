@@ -93,6 +93,6 @@ export function generateDisplayText(betType: string, config: any): string {
     return `${participant.subject_name} ${eventLabel}${period}`;
   }
   
-  return 'Unknown bet';
+  return 'Unknown pick';
 }
 

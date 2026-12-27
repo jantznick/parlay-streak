@@ -10,7 +10,7 @@ export function getHandResults(bet: Bet, game: Pick<Game, 'homeTeam' | 'awayTeam
     { value: side1.value, label: `${side1.label} won` },
     { value: side2.value, label: `${side2.label} won` },
     { value: 'push', label: 'Push: exactly on the line' },
-    { value: 'void', label: 'Void: the bet does not count' },
+    { value: 'void', label: 'Void: the pick does not count' },
   ];
 }
 

@@ -136,7 +136,7 @@ export function Dashboard() {
         setGames([]);
       }
     } catch (error: any) {
-      setError(error.message || 'Failed to load bets');
+      setError(error.message || 'Failed to load picks');
       setGames([]);
     } finally {
       setLoading(false);
@@ -199,13 +199,13 @@ export function Dashboard() {
     try {
       const response = await api.deleteSelection(idToDelete);
       if (response.success) {
-        showToast('Bet removed successfully', 'info');
+        showToast('Pick removed successfully', 'info');
         await fetchMyBets();
       } else {
-        Alert.alert('Error', response.error?.message || 'Failed to delete bet');
+        Alert.alert('Error', response.error?.message || 'Failed to delete pick');
       }
     } catch (error: any) {
-      Alert.alert('Error', error.message || 'Failed to delete bet');
+      Alert.alert('Error', error.message || 'Failed to delete pick');
     } finally {
       setDeletingId(null);
     }
@@ -426,8 +426,8 @@ export function Dashboard() {
 
           <ConfirmationModal
             visible={!!confirmDeleteId}
-            title="Delete Bet"
-            message="Are you sure you want to remove this bet selection?"
+            title="Delete Pick"
+            message="Are you sure you want to remove this pick?"
             confirmText="Remove"
             cancelText="Cancel"
             isDestructive
@@ -499,14 +499,14 @@ export function Dashboard() {
         <View className="px-6 pb-6">
           <View className="flex-row items-center justify-between mb-4">
             <Text className="text-lg font-bold text-slate-900 dark:text-white">
-              Available Bets
+              Available Picks
             </Text>
           </View>
 
           {loading && !refreshing ? (
             <View className="py-8 items-center">
               <ActivityIndicator size="large" color="#ea580c" />
-              <Text className="text-slate-400 text-xs mt-3">Loading available bets...</Text>
+              <Text className="text-slate-400 text-xs mt-3">Loading available picks...</Text>
             </View>
           ) : error ? (
             <View className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-500/30 rounded-2xl p-4 shadow-md shadow-red-500/10">
@@ -566,7 +566,7 @@ export function Dashboard() {
                     <View className="p-4 gap-1">
                       {sortedBets.length === 0 ? (
                         <Text className="text-slate-500 dark:text-slate-500 text-[11px] text-center italic">
-                          No bets available
+                          No picks available
                         </Text>
                       ) : (
                         sortedBets.map((bet) => (

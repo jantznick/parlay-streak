@@ -190,18 +190,18 @@ export function BetSelectionGroup({ bet, game, onSelectionSaved, selectedBetId, 
       const response = await api.selectBet(bet.id, selectedSide);
       if (response.success) {
         setSaved(true);
-        showToast('Bet selection saved!', 'success');
+        showToast('Pick saved!', 'success');
         triggerRefresh();
         if (onSelectionSaved) {
           onSelectionSaved();
         }
       } else {
-        const errorMsg = response.error?.message || 'Failed to save bet selection';
+        const errorMsg = response.error?.message || 'Failed to save your pick';
         setError(errorMsg);
         showToast(errorMsg, 'error');
       }
     } catch (err: any) {
-      const errorMsg = err.message || 'Failed to save bet selection';
+      const errorMsg = err.message || 'Failed to save your pick';
       setError(errorMsg);
       showToast(errorMsg, 'error');
     } finally {
@@ -243,7 +243,7 @@ export function BetSelectionGroup({ bet, game, onSelectionSaved, selectedBetId, 
       } else {
         const errorMsg = response.error?.message || 'Failed to start parlay';
         if (errorMsg.includes('already in a parlay')) {
-          showToast('This bet is already in a parlay', 'error');
+          showToast('This pick is already in a parlay', 'error');
         } else {
           showToast(errorMsg, 'error');
         }

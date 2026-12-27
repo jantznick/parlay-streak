@@ -79,7 +79,7 @@ export function GameCard({
               
               {/* Bet Count */}
               <span className="px-2 py-1 text-xs font-medium rounded bg-blue-900/50 text-blue-400">
-                {game.bets.length} bet{game.bets.length !== 1 ? 's' : ''}
+                {game.bets.length} pick{game.bets.length !== 1 ? 's' : ''}
               </span>
             </div>
           </div>
@@ -90,16 +90,16 @@ export function GameCard({
               onClick={() => onQuickMoneyline(game)}
               disabled={creatingMoneyline === game.id}
               className="px-3 sm:px-4 py-2 bg-green-600 hover:bg-green-700 disabled:bg-slate-700 disabled:text-slate-500 text-white rounded-lg transition text-xs sm:text-sm font-medium whitespace-nowrap"
-              title="Quickly create a moneyline bet (home team vs away team)"
+              title="Quickly create a winner pick (home team vs away team)"
             >
-              {creatingMoneyline === game.id ? 'Creating...' : <><span className="hidden sm:inline">Quick </span>Moneyline</>}
+              {creatingMoneyline === game.id ? 'Creating...' : <><span className="hidden sm:inline">Quick </span>Winner</>}
             </button>
             <button
               onClick={() => onCreateBets(game)}
               disabled={loadingRoster}
               className="px-3 sm:px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-700 disabled:text-slate-500 text-white rounded-lg transition text-xs sm:text-sm font-medium whitespace-nowrap"
             >
-              {loadingRoster ? 'Loading...' : 'Create Bets'}
+              {loadingRoster ? 'Loading...' : 'Create Picks'}
             </button>
           </div>
         </div>
@@ -129,7 +129,7 @@ export function GameCard({
 
       {isExpanded && sortedBets.length === 0 && (
         <div className="border-t border-slate-800 p-4 text-center text-slate-400 text-sm">
-          No bets created yet. Click "Create Bets" to add some.
+          No picks created yet. Click "Create Picks" to add some.
         </div>
       )}
     </div>

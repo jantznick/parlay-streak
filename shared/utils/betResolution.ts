@@ -210,7 +210,7 @@ function resolveComparisonBet(
   console.log(`[resolveComparisonBet] Period 2 config:`, period2);
   
   if (!period1?.betEndPointKey || !period2?.betEndPointKey) {
-    const reason = `Missing bet end point configuration for time periods: ${bet.participant_1.time_period}, ${bet.participant_2.time_period}`;
+    const reason = `Missing pick end point configuration for time periods: ${bet.participant_1.time_period}, ${bet.participant_2.time_period}`;
     console.log(`[resolveComparisonBet] ❌ ${reason}`);
     return {
       resolved: false,
@@ -382,7 +382,7 @@ function resolveThresholdBet(
   console.log(`[resolveThresholdBet] Period config:`, period);
   
   if (!period?.betEndPointKey) {
-    const reason = `Missing bet end point configuration for time period: ${bet.participant.time_period}`;
+    const reason = `Missing pick end point configuration for time period: ${bet.participant.time_period}`;
     console.log(`[resolveThresholdBet] ❌ ${reason}`);
     return {
       resolved: false,
@@ -524,7 +524,7 @@ export function resolveBet(
   }
   
   // TODO: Implement EVENT bet type
-  const reason = `Bet type ${betConfig.type} not yet implemented`;
+  const reason = `Pick type ${betConfig.type} not yet implemented`;
   console.log(`[resolveBet] ❌ ${reason}`);
   return {
     resolved: false,

@@ -3,6 +3,7 @@ import { api } from '../../services/api';
 import { useParlay } from '../../context/ParlayContext';
 import { useBets } from '../../context/BetsContext';
 import { ConfirmModal } from '../common/ConfirmModal';
+import { Modal } from '../common/Modal';
 import { BetSelectionGroup } from '../bets/BetSelectionGroup';
 import { DateNavigation, formatDateDisplay } from './DateNavigation';
 import { SingleBetCard } from './SingleBetCard';
@@ -22,6 +23,8 @@ export function MyBetsSection() {
   const [selections, setSelections] = useState<BetSelectionWithCreatedAt[]>([]);
   const [parlays, setParlays] = useState<Parlay[]>([]);
   const [loading, setLoading] = useState(true);
+  /** Something that could not be done, shown until it is closed */
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<{message: string, code: string} | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -74,7 +77,7 @@ export function MyBetsSection() {
         // Check if there's an error with code
         if (selectionsResponse.error) {
           setError({
-            message: selectionsResponse.error.message || 'Failed to load your bets',
+            message: selectionsResponse.error.message || 'Failed to load your picks',
             code: selectionsResponse.error.code || ''
           });
           setSelections([]);
@@ -97,7 +100,7 @@ export function MyBetsSection() {
         // Check if there's an error with code
         if (parlaysResponse.error) {
           setError({
-            message: parlaysResponse.error.message || 'Failed to load your bets',
+            message: parlaysResponse.error.message || 'Failed to load your picks',
             code: parlaysResponse.error.code || ''
           });
           setSelections([]);
@@ -112,7 +115,7 @@ export function MyBetsSection() {
       await fetchHistoricalBets();
     } catch (error: any) {
       let errorCode = error?.code || '';
-      const errorMessage = error?.message || 'Failed to load your bets';
+      const errorMessage = error?.message || 'Failed to load your picks';
       
       // Fallback: check if message indicates email verification
       const lowerMessage = errorMessage.toLowerCase();
@@ -209,21 +212,21 @@ export function MyBetsSection() {
           setIsParlayBuilderOpen(true);
           // Don't refresh - bet will show overlay instead
         } else {
-          alert('Failed to start parlay');
+          setNotice('Failed to start parlay');
         }
       } else {
         const errorMsg = response.error?.message || 'Failed to start parlay';
         if (errorMsg.includes('already in a parlay')) {
-          alert('This bet is already in a parlay. Please remove it from the parlay first.');
+          setNotice('This pick is already in a parlay. Please remove it from the parlay first.');
         } else {
-          alert(errorMsg);
+          setNotice(errorMsg);
         }
       }
     } catch (error: any) {
       if (error.message?.includes('already in a parlay')) {
-        alert('This bet is already in a parlay. Please remove it from the parlay first.');
+        setNotice('This pick is already in a parlay. Please remove it from the parlay first.');
       } else {
-        alert(error.message || 'Failed to start parlay');
+        setNotice(error.message || 'Failed to start parlay');
       }
     } finally {
       setStartingParlayId(null);
@@ -234,7 +237,7 @@ export function MyBetsSection() {
     // Check if this selection is already in a parlay
     const selection = selections.find(s => s.id === selectionId);
     if (selection && (selection as any).parlayId) {
-      alert('This bet is already in a parlay. Please remove it from the parlay first.');
+      setNotice('This pick is already in a parlay. Please remove it from the parlay first.');
       return;
     }
 
@@ -258,10 +261,10 @@ export function MyBetsSection() {
       if (response.success) {
         await fetchMyData();
       } else {
-        alert(response.error?.message || 'Failed to delete selection');
+        setNotice(response.error?.message || 'Failed to delete selection');
       }
     } catch (error: any) {
-      alert(error.message || 'Failed to delete selection');
+      setNotice(error.message || 'Failed to delete selection');
     } finally {
       setDeletingId(null);
     }
@@ -301,7 +304,7 @@ export function MyBetsSection() {
     return (
       <div className="bg-slate-900 rounded-lg p-6 sm:p-8 text-center animate-pulse">
         <div className="text-3xl sm:text-4xl mb-4">⏳</div>
-        <p className="text-sm sm:text-base text-slate-400">Loading your bets...</p>
+        <p className="text-sm sm:text-base text-slate-400">Loading your picks...</p>
       </div>
     );
   }
@@ -332,7 +335,7 @@ export function MyBetsSection() {
           <div className="flex-1 w-full sm:w-auto">
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
               <h2 className="text-xl sm:text-2xl font-bold text-white">
-                My Bets
+                My Picks
               </h2>
               <DateNavigation
                 selectedDate={selectedDate}
@@ -340,7 +343,7 @@ export function MyBetsSection() {
               />
             </div>
             <p className="text-slate-400 text-xs sm:text-sm mt-1">
-              {selections.length} single bet{selections.length !== 1 ? 's' : ''} • {parlays.length} parlay{parlays.length !== 1 ? 's' : ''}
+              {selections.length} single pick{selections.length !== 1 ? 's' : ''} • {parlays.length} parlay{parlays.length !== 1 ? 's' : ''}
             </p>
           </div>
           <button
@@ -373,7 +376,7 @@ export function MyBetsSection() {
         {isPastDate && (
           <div className="mt-6">
             <h3 className="text-base sm:text-lg font-semibold text-slate-300 mb-4">
-              Bets You Made for {formatDateDisplay(selectedDate)}
+              Picks You Made for {formatDateDisplay(selectedDate)}
             </h3>
             {hasUserBets ? (
               <div className="grid gap-3">
@@ -414,9 +417,9 @@ export function MyBetsSection() {
             ) : (
               <div className="bg-slate-900 rounded-lg p-6 sm:p-8 text-center border border-slate-800">
                 <div className="text-3xl sm:text-4xl mb-4">📝</div>
-                <p className="text-sm sm:text-base text-slate-300 mb-2">No bets made for {formatDateDisplay(selectedDate)}</p>
+                <p className="text-sm sm:text-base text-slate-300 mb-2">No picks made for {formatDateDisplay(selectedDate)}</p>
                 <p className="text-xs sm:text-sm text-slate-500">
-                  You didn't make any bet selections on this date
+                  You didn't make any picks on this date
                 </p>
               </div>
             )}
@@ -466,9 +469,9 @@ export function MyBetsSection() {
         {isTodayOrFuture && emptyState && (
           <div className="bg-slate-900 rounded-lg p-6 sm:p-8 text-center mt-6 border border-slate-800">
             <div className="text-3xl sm:text-4xl mb-4">📝</div>
-            <p className="text-sm sm:text-base text-slate-300 mb-2">No bets for {formatDateDisplay(selectedDate)}</p>
+            <p className="text-sm sm:text-base text-slate-300 mb-2">No picks for {formatDateDisplay(selectedDate)}</p>
             <p className="text-xs sm:text-sm text-slate-500">
-              Browse available bets below and make your selections
+              Browse the available picks below and choose your sides
             </p>
           </div>
         )}
@@ -478,7 +481,7 @@ export function MyBetsSection() {
         {(isPastDate || (selected > today && (historicalGames.length > 0 || loadingHistorical))) && (
           <div className="mt-8">
             <h3 className="text-base sm:text-lg font-semibold text-slate-300 mb-4">
-              Available Bets for {formatDateDisplay(selectedDate)}
+              Available Picks for {formatDateDisplay(selectedDate)}
             </h3>
             <AvailableBetsSection
               games={historicalGames}
@@ -494,11 +497,18 @@ export function MyBetsSection() {
         )}
       </div>
 
+      <Modal isOpen={notice !== null} onClose={() => setNotice(null)} title="That didn't work">
+        <p className="p-6 text-slate-300">{notice}</p>
+        <button onClick={() => setNotice(null)} className="mx-6 mb-6 px-4 py-2 rounded-lg font-medium bg-slate-800 hover:bg-slate-700 text-white transition">
+          OK
+        </button>
+      </Modal>
+
       {/* Delete Confirmation Modal */}
       <ConfirmModal
         isOpen={confirmDeleteId !== null}
-        title="Remove Bet Selection"
-        message="Are you sure you want to remove this bet selection? This action cannot be undone."
+        title="Remove Pick"
+        message="Are you sure you want to remove this pick? This action cannot be undone."
         confirmText="Remove"
         cancelText="Cancel"
         variant="danger"

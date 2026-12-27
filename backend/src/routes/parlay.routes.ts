@@ -392,7 +392,7 @@ router.delete('/:parlayId/selections/:selectionId', requireAuth, requireFeature(
 
       return res.json({
         success: true,
-        data: { message: 'Parlay deleted (no bets remaining)' }
+        data: { message: 'Parlay deleted (no picks remaining)' }
       });
     } else if (newBetCount === 1) {
       // If only 1 bet left, delete parlay and convert remaining selection back to single bet
@@ -423,7 +423,7 @@ router.delete('/:parlayId/selections/:selectionId', requireAuth, requireFeature(
 
       return res.json({
         success: true,
-        data: { message: 'Parlay deleted (converted to single bet)' }
+        data: { message: 'Parlay deleted (converted to single pick)' }
       });
     } else {
       // Update parlay
@@ -459,7 +459,7 @@ router.delete('/:parlayId/selections/:selectionId', requireAuth, requireFeature(
       // Parlay was deleted (converted to single bet or no bets left)
       res.json({
         success: true,
-        data: { message: newBetCount === 0 ? 'Parlay deleted (no bets remaining)' : 'Parlay deleted (converted to single bet)' }
+        data: { message: newBetCount === 0 ? 'Parlay deleted (no picks remaining)' : 'Parlay deleted (converted to single pick)' }
       });
     }
   } catch (error: any) {

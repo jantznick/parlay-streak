@@ -83,10 +83,10 @@ export function ParlayBuilder() {
           }
         }
       } else {
-        setError(response.error?.message || 'Failed to remove bet');
+        setError(response.error?.message || 'Failed to remove pick');
       }
     } catch (err: any) {
-      setError(err.message || 'Failed to remove bet');
+      setError(err.message || 'Failed to remove pick');
     } finally {
       setLoading(false);
     }
@@ -117,7 +117,7 @@ export function ParlayBuilder() {
 
   const handleSaveParlay = async () => {
     if (activeParlay.betCount < 2) {
-      setError('Parlay must have at least 2 bets');
+      setError('Parlay must have at least 2 picks');
       return;
     }
 
@@ -226,7 +226,7 @@ export function ParlayBuilder() {
         {activeParlay.betCount === 1 && (
           <div className="bg-yellow-900/30 border border-yellow-800 rounded-lg p-3">
             <p className="text-sm text-yellow-400 mb-2">
-              ⚠️ Add at least one more bet to create a valid parlay.
+              ⚠️ Add at least one more pick to create a valid parlay.
             </p>
             <button
               onClick={handleDeleteParlay}
@@ -241,7 +241,7 @@ export function ParlayBuilder() {
         {/* Parlay Info */}
         <div className="bg-slate-800/50 rounded-lg p-3">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-sm text-slate-400">Bets</span>
+            <span className="text-sm text-slate-400">Picks</span>
             <span className="text-lg font-bold text-white">{activeParlay.betCount}/5</span>
           </div>
           <div className="flex items-center justify-between">
@@ -259,7 +259,7 @@ export function ParlayBuilder() {
 
         {/* Bet Slots */}
         <div className="space-y-2">
-          <div className="text-sm font-semibold text-slate-300 mb-2">Bets</div>
+          <div className="text-sm font-semibold text-slate-300 mb-2">Picks</div>
           {[1, 2, 3, 4, 5].map((slotNum) => {
             const selection = activeParlay.selections[slotNum - 1];
             return (
@@ -348,7 +348,7 @@ export function ParlayBuilder() {
             )}
             {user?.insuranceLocked && !activeParlay.insured && (
               <div className="text-xs text-yellow-400">
-                Insurance locked - complete an uninsured bet first
+                Insurance locked - complete an uninsured pick first
               </div>
             )}
           </div>
