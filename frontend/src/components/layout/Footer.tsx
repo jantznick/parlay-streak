@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { siteUrl } from '../../config/addresses';
 
 export function Footer() {
   const currentYear = new Date().getFullYear();
@@ -23,17 +23,17 @@ export function Footer() {
             <h4 className="text-sm font-semibold text-white mb-4">Legal</h4>
             <ul className="space-y-2">
               <li>
-                <a href="https://parlaystreak.com/legal/terms" className="text-sm text-slate-400 hover:text-white transition">
+                <a href={siteUrl('/legal/terms')} className="text-sm text-slate-400 hover:text-white transition">
                   Terms of Use
                 </a>
               </li>
               <li>
-                <a href="https://parlaystreak.com/legal/privacy" className="text-sm text-slate-400 hover:text-white transition">
+                <a href={siteUrl('/legal/privacy')} className="text-sm text-slate-400 hover:text-white transition">
                   Privacy Policy
                 </a>
               </li>
               <li>
-                <a href="https://parlaystreak.com/legal/responsible-gaming" className="text-sm text-slate-400 hover:text-white transition">
+                <a href={siteUrl('/legal/responsible-gaming')} className="text-sm text-slate-400 hover:text-white transition">
                   Responsible Gaming
                 </a>
               </li>
@@ -45,27 +45,27 @@ export function Footer() {
             <h4 className="text-sm font-semibold text-white mb-4">Company</h4>
             <ul className="space-y-2">
               <li>
-                <a href="https://parlaystreak.com/company/about" className="text-sm text-slate-400 hover:text-white transition">
+                <a href={siteUrl('/company/about')} className="text-sm text-slate-400 hover:text-white transition">
                   About Us
                 </a>
               </li>
               <li>
-                <a href="https://parlaystreak.com/company/careers" className="text-sm text-slate-400 hover:text-white transition">
+                <a href={siteUrl('/company/careers')} className="text-sm text-slate-400 hover:text-white transition">
                   Careers
                 </a>
               </li>
               <li>
-                <a href="https://parlaystreak.com/company/contact" className="text-sm text-slate-400 hover:text-white transition">
+                <a href={siteUrl('/company/contact')} className="text-sm text-slate-400 hover:text-white transition">
                   Contact
                 </a>
               </li>
               <li>
-                <a href="https://parlaystreak.com/company/help" className="text-sm text-slate-400 hover:text-white transition">
+                <a href={siteUrl('/company/help')} className="text-sm text-slate-400 hover:text-white transition">
                   Help Center
                 </a>
               </li>
               <li>
-                <a href="https://parlaystreak.com/company/gameplay" className="text-sm text-slate-400 hover:text-white transition">
+                <a href={siteUrl('/company/gameplay')} className="text-sm text-slate-400 hover:text-white transition">
                   Official Rules
                 </a>
               </li>

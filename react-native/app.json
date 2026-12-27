@@ -20,8 +20,7 @@
     "scheme": "parlaystreak",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.parlaystreak.app",
-      "associatedDomains": ["applinks:parlaystreak.com"]
+      "bundleIdentifier": "com.parlaystreak.app"
     },
     "android": {
       "adaptiveIcon": {
@@ -34,11 +33,6 @@
           "action": "VIEW",
           "autoVerify": true,
           "data": [
-            {
-              "scheme": "https",
-              "host": "parlaystreak.com",
-              "pathPrefix": "/auth/verify"
-            },
             {
               "scheme": "parlaystreak",
               "host": "auth",

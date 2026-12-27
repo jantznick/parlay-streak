@@ -6,6 +6,7 @@ import prisma from '../config/database';
 import { ValidationError, AuthenticationError } from '../middleware/errorHandler';
 import { AUTH_VALIDATION } from '@shared/validation/auth';
 import { sendMagicLinkEmail, sendVerificationEmail, sendPasswordResetEmail } from '../utils/email';
+import { appUrl } from '../config/addresses';
 import { logger } from '../utils/logger';
 
 // Validation schemas using shared constants
@@ -140,7 +141,7 @@ export const register = async (req: Request, res: Response, next: NextFunction) 
     });
 
     // Send verification email
-    const verificationLink = `${process.env.CORS_ORIGIN}/verify-email?token=${verificationToken}`;
+    const verificationLink = appUrl(`/verify-email?token=${verificationToken}`);
     await sendVerificationEmail(email, verificationLink);
 
     // Set session
@@ -448,7 +449,7 @@ export const requestMagicLink = async (req: Request, res: Response, next: NextFu
     });
 
     // Send email with magic link
-    const magicLink = `${process.env.CORS_ORIGIN}/auth/verify?token=${token}`;
+    const magicLink = appUrl(`/auth/verify?token=${token}`);
     await sendMagicLinkEmail(email, magicLink);
 
     res.json({
@@ -579,7 +580,7 @@ export const resendVerificationEmail = async (req: Request, res: Response, next:
     });
 
     // Send verification email
-    const verificationLink = `${process.env.CORS_ORIGIN}/verify-email?token=${verificationToken}`;
+    const verificationLink = appUrl(`/verify-email?token=${verificationToken}`);
     await sendVerificationEmail(user.email, verificationLink);
 
     res.json({
@@ -719,7 +720,7 @@ export const forgotPassword = async (req: Request, res: Response, next: NextFunc
       });
 
       // Send reset email
-      const resetLink = `${process.env.CORS_ORIGIN}/reset-password?token=${resetToken}`;
+      const resetLink = appUrl(`/reset-password?token=${resetToken}`);
       await sendPasswordResetEmail(email, resetLink);
     }
 
@@ -931,7 +932,7 @@ export const updateEmail = async (req: Request, res: Response, next: NextFunctio
     });
 
     // Send verification email
-    const verificationLink = `${process.env.CORS_ORIGIN}/verify-email?token=${verificationToken}`;
+    const verificationLink = appUrl(`/verify-email?token=${verificationToken}`);
     await sendVerificationEmail(email, verificationLink);
 
     res.json({

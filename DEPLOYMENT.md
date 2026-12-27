@@ -136,11 +136,7 @@ CNAME   api     [Railway URL - will be provided]
 
 ### 5. Update Marketing Site API URL
 
-In `index.html`, update the fetch URL:
-
-```javascript
-const response = await fetch('https://api.parlaystreak.com/api/bets/today');
-```
+Nothing to edit: the pages get their addresses from `VITE_API_URL`, `VITE_APP_URL` and `VITE_CONTACT_DOMAIN` when the site is built (`node scripts/build-site.mjs dist-site`, see `public/DEPLOYMENT.md`).
 
 ---
 
@@ -238,11 +234,7 @@ CNAME   api     [Render URL - will be provided]
 
 ### 5. Update Marketing Site API URL
 
-In `index.html`, update the fetch URL:
-
-```javascript
-const response = await fetch('https://api.parlaystreak.com/api/bets/today');
-```
+Nothing to edit: the pages get their addresses from `VITE_API_URL`, `VITE_APP_URL` and `VITE_CONTACT_DOMAIN` when the site is built (`node scripts/build-site.mjs dist-site`, see `public/DEPLOYMENT.md`).
 
 ---
 
@@ -375,11 +367,7 @@ Make sure `CORS_ORIGIN` in Railway includes:
 
 ### 6. Marketing Site Updates
 
-If your marketing site needs to call the API (for today's bets), update the fetch URL in `index.html`:
-
-```javascript
-const response = await fetch('https://api.parlaystreak.com/api/bets/today');
-```
+The marketing site calls the API at the `VITE_API_URL` it was built with.
 
 ---
 

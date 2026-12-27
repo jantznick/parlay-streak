@@ -1,7 +1,7 @@
 import type { ApiResponse } from '../interfaces';
 import type { DailyBetsOverview, Leaderboard, LeaderboardName, SampleGame } from '@shared/types';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+import { API_URL } from '../config/addresses';
 
 class ApiService {
   private async request<T>(

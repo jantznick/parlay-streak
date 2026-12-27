@@ -611,7 +611,7 @@
 
             <div class="mt-12">
                 <p class="text-white mb-4">Have questions or feedback?</p>
-                <a href="mailto:hi@parlaystreak.com" class="text-white font-semibold underline hover:text-gray-200 transition">
+                <a href="mailto:hi@%VITE_CONTACT_DOMAIN%" class="text-white font-semibold underline hover:text-gray-200 transition">
                     Get in touch →
                 </a>
             </div>
@@ -690,7 +690,7 @@
                 const localDate = `${year}-${month}-${day}`;
                 
                 const timezoneOffset = -new Date().getTimezoneOffset() / 60;
-                const response = await fetch(`https://api.parlaystreak.com/api/bets/samples?date=${localDate}&timezoneOffset=${timezoneOffset}`);
+                const response = await fetch(`%VITE_API_URL%/api/bets/samples?date=${localDate}&timezoneOffset=${timezoneOffset}`);
                 const data = await response.json();
 
                 loadingEl.classList.add('hidden');
