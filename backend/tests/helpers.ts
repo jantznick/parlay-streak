@@ -1,5 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { METRIC_SOURCES } from '@shared/config/sports/basketball';
 import type { TimePeriod } from '@shared/types/bets';
 
 export type FixtureName = 'final' | 'final-overtime' | 'postponed' | 'scheduled';
@@ -86,3 +87,65 @@ export function overUnderBet(data: any, side: 'home' | 'away', threshold: number
 export function hoursAfterStart(data: any, hours: number): Date {
   return new Date(new Date(data.header.competitions[0].date).getTime() + hours * 60 * 60 * 1000);
 }
+
+/**
+ * What the summary looked like while the game was still going on: everything after `last` (an index in
+ * data.plays) is taken off, and the scores and the box score are counted again from the plays that are left.
+ */
+export function duringGame(finished: any, last: number): any {
+  const data = JSON.parse(JSON.stringify(finished));
+  data.plays = data.plays.slice(0, last + 1);
+  const now = data.plays[last];
+  data.meta.lastPlayWallClock = now.wallclock;
+  setStatus(data, 'STATUS_IN_PROGRESS', 'in', false);
+
+  const seen = new Set<string>();
+  const totals = new Map<string, number>(); // "player|metric"
+  for (const play of data.plays) {
+    for (const p of play.participants || []) seen.add(String(p.athlete?.id));
+    for (const [metric, source] of Object.entries(METRIC_SOURCES)) {
+      const found = source.count(play);
+      const key = found && `${play.participants?.[found.participant]?.athlete?.id}|${metric}`;
+      if (key) totals.set(key, (totals.get(key) ?? 0) + found.amount);
+    }
+  }
+  const rewrite = (value: string, part: number | undefined, n: number) =>
+    part === undefined ? String(n) : value.split('-').map((v, i) => (i === part ? String(n) : v)).join('-');
+  const teamTotals = new Map<string, number>();
+  for (const group of data.boxscore.players) {
+    const table = group.statistics[0];
+    for (const player of table.athletes) {
+      if (player.didNotPlay || !player.stats?.length) continue;
+      const id = String(player.athlete.id);
+      player.stats[table.keys.indexOf('minutes')] = seen.has(id) ? '5' : '0';
+      for (const [metric, source] of Object.entries(METRIC_SOURCES)) {
+        const n = totals.get(`${id}|${metric}`) ?? 0;
+        const at = table.keys.indexOf(source.playerKey);
+        player.stats[at] = rewrite(player.stats[at], source.part, n);
+        const key = `${group.team.id}|${metric}`;
+        teamTotals.set(key, (teamTotals.get(key) ?? 0) + n);
+      }
+    }
+  }
+  for (const team of data.boxscore.teams) {
+    for (const [metric, source] of Object.entries(METRIC_SOURCES)) {
+      const stat = team.statistics.find((s: any) => s.name === source.teamKey);
+      if (stat) stat.displayValue = rewrite(stat.displayValue, source.part, teamTotals.get(`${team.team.id}|${metric}`) ?? 0);
+    }
+  }
+  for (const side of ['home', 'away'] as const) {
+    const team = competitor(data, side);
+    const scores = [...Array(now.period.number)].map((_, i) => {
+      const played = data.plays.filter((p: any) => p.period.number <= i + 1);
+      return played.at(-1)[`${side}Score`];
+    });
+    team.score = String(scores.at(-1));
+    team.linescores = scores.map((score, i) => ({ displayValue: String(score - (scores[i - 1] ?? 0)) }));
+    delete team.winner;
+  }
+  return data;
+}
+
+/** Where a period's "End Period" play is in the plays. */
+export const endOfPeriod = (data: any, period: number): number =>
+  data.plays.findIndex((p: any) => p.type?.id === '412' && p.period.number === period);

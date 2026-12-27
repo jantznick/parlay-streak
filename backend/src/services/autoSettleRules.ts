@@ -16,6 +16,8 @@ export const AUTO_SETTLE_LEAGUE = 'nba';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
+/** ESPN's number for the "End Period" play */
+const END_PERIOD = '412';
 
 /** Wait this long after the last play, so a last-second review can still change the score. */
 export const SETTLE_DELAY_MS = 10 * MINUTE;
@@ -125,6 +127,53 @@ function checkParticipant(participant: Participant, gameData: any): BetCheck {
   return { kind: 'ok' };
 }
 
+/** The last period a bet needs, or null when it needs the whole game. ESPN counts the 2nd half and overtime with the game. */
+function lastPeriodOf(config: BetConfig): number | null {
+  const periods = participantsOf(config).map((p) => ({ Q1: 1, Q2: 2, H1: 2, Q3: 3, Q4: 4 } as Record<string, number>)[p?.time_period]);
+  return periods.every(Boolean) ? Math.max(...periods) : null;
+}
+
+/**
+ * Whether a bet on a quarter or half can be settled while the game goes on: its period is over and its numbers
+ * are certain. When in doubt the answer is no, and the bet is settled after the game like any other.
+ */
+export function canSettleDuringGame(config: BetConfig, gameData: any, game: SettleGame, now: Date): boolean {
+  const period = lastPeriodOf(config);
+  const competition = findCompetition(gameData);
+  const plays = gameData?.plays;
+  if (!period || !competition || !Array.isArray(plays)) return false;
+  if (String(gameData.header.id) !== String(game.externalId) || !hasSavedTeams(competition, game)) return false;
+  if (competition.status?.type?.state !== 'in') return false; // Being played: not suspended
+
+  const end = plays.find((play: any) => String(play.type?.id) === END_PERIOD && play.period?.number === period);
+  const endedAt = parseDate(end?.wallclock);
+  if (!endedAt) return false;
+  // Until the next period starts a review can still change this one
+  const nextStarted = plays.some((play: any) => play.period?.number > period);
+  if (!nextStarted && now.getTime() - endedAt.getTime() < SETTLE_DELAY_MS) return false;
+
+  // The scoreboard and the play-by-play have to agree on the score at that moment
+  for (const [side, score] of [['home', end.homeScore], ['away', end.awayScore]] as const) {
+    const lines = findSide(competition, side).linescores?.slice(0, period).map((line: any) => parseScore(line.displayValue)) ?? [];
+    if (lines.length < period || lines.reduce((sum: number, points: number | null) => sum + (points ?? NaN), 0) !== Number(score)) return false;
+  }
+
+  // Someone who has not been on the court yet may still not play at all, and then the bet is void
+  const onCourt = getBoxScorePlayers(gameData).filter((p) => Number(p.stats.minutes) > 0).map((p) => p.id);
+  if (participantsOf(config).some((p) => p.subject_type === 'PLAYER' && !onCourt.includes(String(p.subject_id)))) return false;
+  return checkBet(config, gameData).kind === 'ok';
+}
+
+const findSide = (competition: any, side: 'home' | 'away') =>
+  competition.competitors?.find((c: any) => c.homeAway === side);
+
+function hasSavedTeams(competition: any, game: SettleGame): boolean {
+  const saved = game.metadata?.apiData?.teams;
+  return (['home', 'away'] as const).every(
+    (side) => saved?.[side]?.id && String(saved[side].id) === String(findSide(competition, side)?.team?.id)
+  );
+}
+
 function findCompetition(gameData: any): any {
   const id = gameData?.header?.id;
   if (!id) return undefined;
@@ -184,17 +233,13 @@ export function assessGame(gameData: any, game: SettleGame, now: Date): GameAsse
   }
 
   const competitors = competition.competitors || [];
-  const home = competitors.find((c: any) => c.homeAway === 'home');
-  const away = competitors.find((c: any) => c.homeAway === 'away');
+  const home = findSide(competition, 'home');
+  const away = findSide(competition, 'away');
   if (competitors.length !== 2 || !home || !away) {
     return { kind: 'uncertain', reason: 'The result does not list one home and one away team.' };
   }
 
-  const savedTeams = game.metadata?.apiData?.teams;
-  if (
-    String(savedTeams?.home?.id) !== String(home.team?.id) ||
-    String(savedTeams?.away?.id) !== String(away.team?.id)
-  ) {
+  if (!hasSavedTeams(competition, game)) {
     return { kind: 'uncertain', reason: "The result's teams do not match the saved game." };
   }
 

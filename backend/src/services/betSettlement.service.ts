@@ -45,13 +45,16 @@ export async function settleBet(
   prisma: PrismaClient,
   betId: string,
   config: BetConfig,
-  resolution: ResolutionResult
+  resolution: ResolutionResult,
+  /** Settled at the end of a quarter or half, so compared once more when the game is over */
+  duringGame = false
 ) {
   const winningSide = getWinningSide(config, resolution);
   return saveResult(prisma, betId, {
     outcome: resolution.outcome!,
     resolvedAt: resolution.resolutionUTCTime || new Date(),
     metadata: {
+      ...(duringGame ? { settledDuringGame: true } : {}),
       resolution: {
         resolutionEventTime: resolution.resolutionEventTime,
         resolutionUTCTime: resolution.resolutionUTCTime,

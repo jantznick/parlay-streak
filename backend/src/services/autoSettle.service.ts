@@ -1,5 +1,6 @@
 /**
- * Settles NBA bets by itself once their games are over, and looks at each result once more a day later.
+ * Settles NBA bets by itself: a bet on a quarter or half when that is over, the rest after the game. Results from
+ * during the game are looked at again when it ends, and every result once more a day later.
  * What may be settled, and when a result is certain, is decided in autoSettleRules.ts.
  */
 import type { Bet, Game, Prisma, PrismaClient } from '@prisma/client';
@@ -14,6 +15,7 @@ import {
   AUTO_SETTLE_LEAGUE,
   AUTO_SETTLE_SPORT,
   BOX_SCORE_DELAY_MS,
+  canSettleDuringGame,
   checkBet,
   isAutoSettleBet,
   isAutoSettleGame,
@@ -101,18 +103,26 @@ async function settleGame(
   const assessment = assessGame(gameData, game, now);
 
   switch (assessment.kind) {
-    case 'waiting':
+    case 'waiting': {
       // Keeps the start time right when a game is moved, and closes picks once it is under way.
       await prisma.game.update({
         where: { id: game.id },
         data: { status: assessment.status, startTime: assessment.startTime },
       });
-      await prisma.bet.updateMany({
+      const early = bets.filter((bet) => canSettleDuringGame(bet.config as unknown as BetConfig, gameData, game, now));
+      for (const bet of early) {
+        const config = bet.config as unknown as BetConfig;
+        const resolution = resolveBet(config, gameData, getSportConfig(game.sport));
+        // Not certain yet: it waits for the end of the game, and nobody has to look at it
+        if (resolution.resolved && (await settleBet(prisma, bet.id, config, resolution, true))) summary.settled++;
+      }
+      const { count } = await prisma.bet.updateMany({
         where: { id: { in: bets.map((bet) => bet.id) }, outcome: 'pending' },
         data: { lastFetchedAt: now, needsAdminResolution: false, adminResolutionNotes: null },
       });
-      summary.waiting += bets.length;
+      summary.waiting += count;
       return;
+    }
 
     case 'uncertain':
       await flagForReview(prisma, bets, assessment.reason, now);
@@ -236,6 +246,50 @@ export async function checkForCorrections(
   return listed;
 }
 
+/**
+ * Compare the bets settled during a game with the final numbers, half an hour after it ended. Like above, a
+ * different result is listed for the admin and changes nothing by itself. Returns how many were listed.
+ */
+export async function checkEarlyResults(prisma: PrismaClient, source: GameDataSource, now: Date = new Date()): Promise<number> {
+  const ago = (ms: number) => new Date(now.getTime() - ms);
+  const games = await prisma.game.findMany({
+    where: { sport: AUTO_SETTLE_SPORT, startTime: { gte: ago(CORRECTION_CHECK_AFTER_MS), lte: now } },
+    include: { bets: { where: { metadata: { path: ['settledDuringGame'], equals: true } } } },
+  });
+
+  let listed = 0;
+  for (const game of games) {
+    const bets = game.bets.filter((bet) => !(bet.metadata as any).finalCheck && !(bet.metadata as any).corrections);
+    if (bets.length === 0 || bets.every((bet) => bet.lastFetchedAt && bet.lastFetchedAt > ago(BOX_SCORE_DELAY_MS))) continue;
+    try {
+      const gameData = await source.getGameData(AUTO_SETTLE_SPORT, AUTO_SETTLE_LEAGUE, game.externalId || '');
+      const assessment = assessGame(gameData, game, now);
+      const over = assessment.kind === 'final' && now.getTime() - (assessment.endTime ?? game.startTime).getTime() >= BOX_SCORE_DELAY_MS;
+      if (assessment.kind === 'final') {
+        // With only quarter bets nothing else saves the final score
+        const { homeScore, awayScore, endTime } = assessment;
+        await prisma.game.update({ where: { id: game.id }, data: { status: 'completed', homeScore, awayScore, ...(endTime ? { endTime } : {}) } });
+      }
+      for (const bet of bets) {
+        const reason = over ? findCorrection(bet, gameData, game.sport) : null;
+        await prisma.bet.updateMany({
+          where: { id: bet.id, updatedAt: bet.updatedAt },
+          data: {
+            lastFetchedAt: now,
+            ...(over ? { metadata: { ...(bet.metadata as Prisma.JsonObject), finalCheck: { at: now.toISOString(), changed: !!reason } } } : {}),
+            ...(reason ? { needsAdminResolution: true, adminResolutionNotes: reason } : {}),
+          },
+        });
+        if (reason) listed++;
+      }
+    } catch (error: any) {
+      logger.error(`Checking the quarter results of game ${game.id} failed: ${error.message}`);
+      await prisma.bet.updateMany({ where: { id: { in: bets.map((bet) => bet.id) } }, data: { lastFetchedAt: now } });
+    }
+  }
+  return listed;
+}
+
 /** What is different about a settled bet's result now, or null if it would end the same. */
 function findCorrection(bet: Bet, gameData: any, sport: string): string | null {
   const config = bet.config as unknown as BetConfig;
@@ -243,6 +297,8 @@ function findCorrection(bet: Bet, gameData: any, sport: string): string | null {
   const check = checkBet(config, gameData);
   const fresh = check.kind === 'ok' ? resolveBet(config, gameData, getSportConfig(sport)) : null;
   if (!fresh?.resolved) {
+    // Totals that do not add up at the end say nothing about a quarter that did add up when it was settled
+    if ((bet.metadata as any).settledDuringGame) return null;
     return `Settled, but the result can no longer be confirmed: ${check.kind === 'ok' ? UNREADABLE : check.reason}`;
   }
   if (getWinningSide(config, fresh) === getWinningSide(config, saved)) return null;
@@ -263,7 +319,7 @@ export function startAutoSettle(prisma: PrismaClient, source: GameDataSource, in
       await ParlayLockingService.checkAndLockParlays();
       const summary = await runAutoSettle(prisma, source);
       const streaks = await applySettledResults(prisma);
-      const corrected = await checkForCorrections(prisma, source);
+      const corrected = (await checkEarlyResults(prisma, source)) + (await checkForCorrections(prisma, source));
       if (corrected > 0) logger.warn(`${corrected} settled bet(s) would end differently with ESPN's numbers now`);
       if (summary.gamesChecked > 0 || streaks.parlaysFinished > 0 || streaks.singlesCounted > 0) {
         logger.info(`Automatic settling: ${JSON.stringify({ ...summary, ...streaks })}`);

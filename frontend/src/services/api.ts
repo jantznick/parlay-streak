@@ -246,6 +246,10 @@ class ApiService {
   }
 
   // Parlay endpoints
+  async lockParlay(parlayId: string) {
+    return this.request(`/api/parlays/${parlayId}/lock`, { method: 'POST' });
+  }
+
   async startParlay(betId: string, selectedSide: string, existingSelectionId?: string) {
     return this.request('/api/parlays/start', {
       method: 'POST',

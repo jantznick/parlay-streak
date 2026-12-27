@@ -3,24 +3,33 @@
  */
 import { calculateParlayValue } from '@shared/utils/parlay';
 
+export interface Leg {
+  /** null: not settled yet */
+  outcome: string | null;
+  /** When its result happened: the end of the game, quarter or half */
+  time: Date;
+}
+
 export type ParlayResult =
   | { status: 'open' }
-  | { status: 'won' | 'lost'; value: number }
-  | { status: 'void' };
+  | { status: 'won' | 'lost'; value: number; time: Date }
+  | { status: 'void'; time: Date };
 
 /**
- * A parlay finishes when every leg is settled. Voided legs (postponed games) and pushes do
- * not count: the parlay is worth what its remaining legs are worth, and with none left it is void.
+ * A parlay is lost at its first miss, whatever else is still being played. It is won when every leg is settled.
+ * Voided legs (postponed games) and pushes do not count: the parlay is worth what its remaining legs are worth,
+ * and with none left it is void.
  */
-export function evaluateParlay(legOutcomes: Array<string | null>): ParlayResult {
-  if (legOutcomes.length === 0 || legOutcomes.some((outcome) => outcome === null)) return { status: 'open' };
+export function evaluateParlay(legs: Leg[]): ParlayResult {
+  const counted = legs.filter((leg) => leg.outcome !== 'void' && leg.outcome !== 'push');
+  const value = calculateParlayValue(counted.length);
+  const times = (some: Leg[]) => some.map((leg) => leg.time.getTime());
 
-  const counted = legOutcomes.filter((outcome) => outcome === 'win' || outcome === 'loss');
-  if (counted.length === 0) return { status: 'void' };
-  return {
-    status: counted.includes('loss') ? 'lost' : 'won',
-    value: calculateParlayValue(counted.length),
-  };
+  const lost = counted.filter((leg) => leg.outcome === 'loss');
+  if (lost.length > 0) return { status: 'lost', value, time: new Date(Math.min(...times(lost))) };
+  if (legs.length === 0 || counted.some((leg) => leg.outcome === null)) return { status: 'open' };
+  if (counted.length === 0) return { status: 'void', time: new Date(Math.max(...times(legs))) };
+  return { status: 'won', value, time: new Date(Math.max(...times(counted))) };
 }
 
 export interface StreakEvent {

@@ -127,7 +127,7 @@ model Parlay {
   status            String    @default("building") @db.VarChar(20) // 'building', 'locked', 'pending', 'won', 'lost', 'void', 'resolution_failed'
   lockedAt          DateTime? @map("locked_at")
   resolvedAt        DateTime? @map("resolved_at")
-  lastGameEndTime   DateTime? @map("last_game_end_time") // When the last game in this parlay ends
+  lastGameEndTime   DateTime? @map("last_game_end_time") // When this parlay's result happened: its first miss, or the end of its last pick
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @updatedAt @map("updated_at")
 

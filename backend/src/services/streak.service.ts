@@ -1,5 +1,5 @@
 /**
- * Finishes parlays whose legs are all settled and keeps every player's streak right.
+ * Finishes parlays, a lost one at its first miss, and keeps every player's streak right.
  *
  * Results can arrive out of order, so a streak is never just added to: each result is one
  * row in streak_history, and the streak is worked out again from the player's rows in the
@@ -22,7 +22,10 @@ const duePicks = {
 
 const dueParlays = {
   status: { in: OPEN_PARLAY },
-  selections: { some: {}, every: { status: 'resolved', outcome: { not: null } } },
+  OR: [
+    { selections: { some: { status: 'resolved', outcome: 'loss' } } },
+    { selections: { some: {}, every: { status: 'resolved', outcome: { not: null } } } },
+  ],
 } satisfies Prisma.ParlayWhereInput;
 
 export interface StreakSummary {
@@ -38,7 +41,7 @@ export async function applySettledResults(prisma: PrismaClient): Promise<StreakS
   ]);
 
   const summary: StreakSummary = { parlaysFinished: 0, singlesCounted: 0 };
-  for (const userId of new Set([...picks, ...parlays].map((row) => row.userId))) {
+  for (const userId of new Set([...picks, ...parlays, ...(await findEarlierMisses(prisma))].map((row) => row.userId))) {
     try {
       const counted = await prisma.$transaction((tx) => applyForUser(tx, userId));
       summary.parlaysFinished += counted.parlaysFinished;
@@ -49,6 +52,21 @@ export async function applySettledResults(prisma: PrismaClient): Promise<StreakS
     }
   }
   return summary;
+}
+
+/**
+ * Lost parlays with a miss that happened before the one they were lost at: its result came in later.
+ */
+function findEarlierMisses(tx: Tx | PrismaClient, userId: string | null = null) {
+  return tx.$queryRaw<Array<{ id: string; userId: string; time: Date }>>`
+    SELECT p.id, p.user_id AS "userId", min(coalesce(b.resolved_at, g.start_time)) AS time
+    FROM parlays p
+    JOIN user_bet_selections s ON s.parlay_id = p.id AND s.outcome = 'loss'
+    JOIN bets b ON b.id = s.bet_id
+    JOIN games g ON g.id = b.game_id
+    WHERE p.status = 'lost' AND (${userId}::text IS NULL OR p.user_id = ${userId})
+    GROUP BY p.id
+    HAVING min(coalesce(b.resolved_at, g.start_time)) < p.last_game_end_time`;
 }
 
 async function applyForUser(tx: Tx, userId: string): Promise<StreakSummary> {
@@ -79,12 +97,9 @@ async function countDue(tx: Tx, userId: string, before: Ledger, points = 0): Pro
     include: { selections: { include: { bet: { include: { game: true } } } } },
   });
   for (const parlay of parlays) {
-    const result = evaluateParlay(parlay.selections.map((leg) => leg.outcome));
+    const result = evaluateParlay(parlay.selections.map((leg) => ({ outcome: leg.outcome, time: endTime(leg.bet) })));
     if (result.status === 'open') continue;
-
-    const counted = parlay.selections.filter((leg) => leg.outcome === 'win' || leg.outcome === 'loss');
-    const legs = counted.length > 0 ? counted : parlay.selections;
-    const eventTime = new Date(Math.max(...legs.map((leg) => endTime(leg.bet).getTime())));
+    const eventTime = result.time;
 
     await tx.parlay.update({
       where: { id: parlay.id },
@@ -107,6 +122,11 @@ async function countDue(tx: Tx, userId: string, before: Ledger, points = 0): Pro
       eventTime,
     });
     if (won) points += result.value;
+  }
+
+  for (const { id, time } of await findEarlierMisses(tx, userId)) {
+    await tx.parlay.update({ where: { id }, data: { lastGameEndTime: time } });
+    await tx.streakHistory.updateMany({ where: { parlayId: id, changeType: 'parlay_loss' }, data: { eventTime: time } });
   }
 
   await saveStreak(tx, userId, before, points);
@@ -139,12 +159,15 @@ export async function takeBackResults(tx: Tx, userId: string, betId: string): Pr
   await tx.streakHistory.deleteMany({ where: rows });
   await tx.parlay.updateMany({
     where: { ...ofThisBet, status: { in: ['won', 'lost', 'void'] } },
-    data: { status: 'locked', resolvedAt: null },
+    data: { status: 'locked', resolvedAt: null, lastGameEndTime: null },
   });
   return { before, points: -(won._sum.changeAmount ?? 0) };
 }
 
-/** Second half, once the picks have their new outcomes: count them like any other result. */
+/**
+ * Second half, once the picks have their new outcomes: count them like any other result. A parlay whose only
+ * miss is gone stays open if it has picks to come.
+ */
 export async function countAgain(tx: Tx, userId: string, taken: TakenBack): Promise<void> {
   await countDue(tx, userId, taken.before, taken.points);
 }

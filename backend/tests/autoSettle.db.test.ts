@@ -2,11 +2,11 @@
 import test, { after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { PrismaClient } from '@prisma/client';
-import { checkForCorrections, runAutoSettle } from '../src/services/autoSettle.service';
+import { checkEarlyResults, checkForCorrections, runAutoSettle } from '../src/services/autoSettle.service';
 import { resolveBet, getSportConfig } from '../src/services/betResolution.service';
 import { correctResult } from '../src/services/betCorrection.service';
 import { settleBet } from '../src/services/betSettlement.service';
-import { boxScoreLine, competitor, fixture, gameFor, hoursAfterStart, line, overUnderBet, participant, setStatus, versus, winnerBet } from './helpers';
+import { boxScoreLine, competitor, duringGame, endOfPeriod, fixture, gameFor, hoursAfterStart, line, overUnderBet, participant, setStatus, versus, winnerBet } from './helpers';
 
 const url = process.env.TEST_DATABASE_URL;
 const options = { skip: url ? false : 'TEST_DATABASE_URL is not set' };
@@ -203,6 +203,96 @@ test('settles spreads, player and quarter bets; box score numbers wait 30 minute
   assert.deepEqual(picks(await readBet(playerQuarter.id)), { over: 'push' });
   assert.deepEqual(picks(await readBet(absent.id)), { over: 'void', under: 'void' });
   assert.equal((await runAutoSettle(prisma, sourceOf(data), minutesAfter(60))).gamesChecked, 0);
+});
+
+test('a quarter bet is settled when the quarter is over, the rest after the game', options, async () => {
+  const data = fixture('final-overtime');
+  const game = await addGame(data);
+  const home = competitor(data, 'home').team.id;
+  const quarter = await addBet(game.id, line(participant('TEAM', home, 'points', 'Q1'), 34.5), ['over', 'under']);
+  const player = await addBet(game.id, line(participant('PLAYER', TATUM, 'points', 'H1'), 0.5), ['over']);
+  const whole = await addBet(game.id, winnerBet(data), ['participant_1']);
+  const end = endOfPeriod(data, 1);
+  const minutesAfter = (period: number, minutes: number) =>
+    new Date(new Date(data.plays[endOfPeriod(data, period)].wallclock).getTime() + minutes * 60_000);
+  const outcomes = async () => Promise.all([quarter, player, whole].map(async (bet) => (await readBet(bet.id)).outcome));
+
+  await runAutoSettle(prisma, sourceOf(duringGame(data, end - 1)), minutesAfter(1, 0)); // not over yet
+  await runAutoSettle(prisma, sourceOf(duringGame(data, end)), minutesAfter(1, 5)); // over, but a review can still come
+  assert.deepEqual(await outcomes(), ['pending', 'pending', 'pending']);
+
+  const pass = await runAutoSettle(prisma, sourceOf(duringGame(data, end + 2)), minutesAfter(1, 6)); // Q2 is on
+  assert.deepEqual([pass.settled, pass.waiting, pass.needsReview], [1, 2, 0]);
+  assert.deepEqual(await outcomes(), ['loss', 'pending', 'pending']);
+  const saved = await readBet(quarter.id);
+  assert.deepEqual([saved.resolvedAt, saved.game.status], [minutesAfter(1, 0), 'in_progress']);
+  assert.deepEqual(picks(saved), { over: 'loss', under: 'win' });
+
+  await runAutoSettle(prisma, sourceOf(duringGame(data, endOfPeriod(data, 2))), minutesAfter(2, 11)); // half-time
+  assert.notEqual((await outcomes())[1], 'pending');
+  assert.equal((await outcomes())[2], 'pending');
+});
+
+test('what cannot be read during the game waits for its end, not for the admin', options, async () => {
+  const data = fixture('final-overtime');
+  const game = await addGame(data);
+  const bet = await addBet(game.id, line(participant('PLAYER', TATUM, 'points', 'Q1'), 0.5), ['over']);
+  const play = endOfPeriod(data, 1) + 2;
+  const at = new Date('2025-01-23T04:06:00Z');
+
+  const behind = duringGame(data, play);
+  boxScoreLine(behind, TATUM).stats[1] = '99'; // the box score is ahead of the play-by-play
+  const benched = duringGame(data, play);
+  boxScoreLine(benched, TATUM).stats[0] = '0'; // not on the court yet: he may not play at all
+  const wrongScore = duringGame(data, play);
+  competitor(wrongScore, 'home').linescores[0].displayValue = '33';
+  for (const summary of [behind, benched, wrongScore]) {
+    const pass = await runAutoSettle(prisma, sourceOf(summary), at);
+    assert.deepEqual([pass.settled, pass.waiting, pass.needsReview], [0, 1, 0]);
+    assert.equal((await readBet(bet.id)).needsAdminResolution, false);
+  }
+  assert.equal((await runAutoSettle(prisma, sourceOf(data), hoursAfterStart(data, 6))).settled, 1);
+});
+
+test('a quarter result that is different at the end of the game is listed once and not changed', options, async () => {
+  const data = fixture('final-overtime');
+  const game = await addGame(data);
+  const home = competitor(data, 'home').team.id;
+  const bet = await addBet(game.id, line(participant('TEAM', home, 'points', 'Q1'), 34.5), ['over']);
+  const same = await addBet(game.id, line(participant('TEAM', home, 'points', 'Q1'), 20.5), ['over']);
+  const play = endOfPeriod(data, 1) + 2;
+  await runAutoSettle(prisma, sourceOf(duringGame(data, play)), new Date('2025-01-23T04:06:00Z'));
+  assert.equal((await readBet(bet.id)).outcome, 'loss');
+  await prisma.bet.updateMany({ data: { lastFetchedAt: new Date('2025-01-23T04:06:00Z') } });
+
+  assert.equal(await checkEarlyResults(prisma, sourceOf(duringGame(data, play + 50)), hoursAfterStart(data, 2)), 0);
+  const changed = fixture('final-overtime');
+  competitor(changed, 'home').linescores[0].displayValue = '35';
+  competitor(changed, 'home').linescores[1].displayValue = '24';
+  assert.equal(await checkEarlyResults(prisma, sourceOf(changed), hoursAfterStart(data, 6)), 1);
+  const listed = await readBet(bet.id);
+  assert.deepEqual([listed.outcome, listed.needsAdminResolution, listed.game.status, listed.game.homeScore], ['loss', true, 'completed', 113]);
+  assert.match(listed.adminResolutionNotes || '', /then 34, now 35/);
+  assert.equal((await readBet(same.id)).needsAdminResolution, false);
+  const source = sourceOf(changed);
+  assert.equal(await checkEarlyResults(prisma, source, hoursAfterStart(data, 8)), 0);
+  assert.equal(source.calls.length, 0);
+});
+
+test('totals that do not add up after the game leave a settled quarter alone', options, async () => {
+  const data = fixture('final-overtime');
+  const game = await addGame(data);
+  const bet = await addBet(game.id, line(participant('PLAYER', TATUM, 'rebounds', 'Q1'), 0.5), ['over']);
+  const end = endOfPeriod(data, 1);
+  await runAutoSettle(prisma, sourceOf(duringGame(data, end + 2)), new Date(new Date(data.plays[end].wallclock).getTime() + 6 * 60_000));
+  const settled = await readBet(bet.id);
+  assert.notEqual(settled.outcome, 'pending');
+  await prisma.bet.updateMany({ data: { lastFetchedAt: null } });
+  const broken = fixture('final-overtime');
+  broken.boxscore.players = [];
+  assert.equal(await checkEarlyResults(prisma, sourceOf(broken), hoursAfterStart(data, 6)), 0);
+  assert.equal((await readBet(bet.id)).needsAdminResolution, false);
+  assert.equal((await readBet(bet.id)).outcome, settled.outcome);
 });
 
 test('a number corrected after settling is listed once and changes no result', options, async () => {

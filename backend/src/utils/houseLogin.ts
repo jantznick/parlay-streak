@@ -8,6 +8,7 @@
  */
 import { createHmac, timingSafeEqual } from 'crypto';
 import type { Request } from 'express';
+import { logger } from './logger';
 
 export const HOUSE_LOGIN_HEADER = 'x-authentik-jwt';
 
@@ -36,7 +37,10 @@ export function houseLoginEmail(req: Pick<Request, 'headers'>, now: Date = new D
 
     const claims = readPart(body);
     const seconds = now.getTime() / 1000;
-    if (claims.iss !== expected.issuer) return null;
+    if (claims.iss !== expected.issuer) {
+      logger.warn('House login: the token is from another address than HOUSE_LOGIN_ISSUER', { issuer: claims.iss });
+      return null;
+    }
     if (![claims.aud].flat().includes(expected.audience)) return null;
     if (typeof claims.exp !== 'number' || claims.exp <= seconds) return null;
     if (claims.nbf !== undefined && !(claims.nbf <= seconds + 60)) return null;

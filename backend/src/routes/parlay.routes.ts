@@ -20,6 +20,7 @@ import {
 } from '../utils/parlayHelpers';
 import { calculateParlayValue } from '@shared/utils/parlay';
 import { putInParlay, turnIntoSingle, type ParlayPick } from '../services/picks.service';
+import { ParlayLockingService } from '../services/parlayLocking.service';
 import { cancelInsurance } from '../services/streak.service';
 
 const router = Router();
@@ -517,6 +518,44 @@ router.patch('/:parlayId', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), asyn
       });
     }
     logger.error('Error updating parlay', { error: error.message, stack: error.stack });
+    res.status(500).json({
+      success: false,
+      error: { message: 'Internal server error', code: 'INTERNAL_ERROR' }
+    });
+  }
+});
+
+/**
+ * POST /api/parlays/:parlayId/lock
+ * Lock a parlay by hand, before its first game does
+ */
+router.post('/:parlayId/lock', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), async (req: Request, res: Response) => {
+  try {
+    const { parlayId } = req.params;
+    const userId = req.session.userId;
+
+    validateUserAuthenticated(userId);
+    const parlay = await getParlayWithSelections(prisma, parlayId);
+    validateParlayOwnership(parlay, userId!);
+    validateParlayNotLocked(parlay);
+    if (parlay!.selections.length < 2) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'Parlay must have at least 2 picks', code: 'VALIDATION_ERROR' }
+      });
+    }
+
+    await ParlayLockingService.lockParlay(parlayId);
+    const locked = await getParlayWithSelections(prisma, parlayId);
+    res.json({ success: true, data: { parlay: formatParlayResponse(locked) } });
+  } catch (error: any) {
+    if (error.status) {
+      return res.status(error.status).json({
+        success: false,
+        error: { message: error.message, code: error.code }
+      });
+    }
+    logger.error('Error locking parlay', { error: error.message, stack: error.stack });
     res.status(500).json({
       success: false,
       error: { message: 'Internal server error', code: 'INTERNAL_ERROR' }

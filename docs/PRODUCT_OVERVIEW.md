@@ -82,7 +82,7 @@ Parlay Streak is a social sports prediction game where players build winning str
 **Multiple Active Parlays:**
 - You can have multiple parlays active at the same time
 - Each resolves independently as its games finish
-- Parlays resolve in **chronological order** (by when the last game in each parlay finishes)
+- Parlays resolve in **chronological order** (by when each parlay is decided: at its first miss, or when its last pick hits)
 
 **Resolution Order Matters:**
 - Your streak changes with each parlay resolution

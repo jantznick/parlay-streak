@@ -123,6 +123,24 @@ test('a parlay that never got a second pick is a single pick once its game start
   assert.deepEqual((await picks()).map((p) => p.parlayId), [null]);
 });
 
+test('a parlay can be locked by hand, and then nothing about it changes', options, async () => {
+  const parlay = await start(0);
+  const lock = (id: string) => player.call('POST', `/api/parlays/${id}/lock`);
+  assert.equal((await lock(parlay.id)).status, 400); // one pick
+  await add(parlay.id, 1);
+  assert.ok((await lock(parlay.id)).data.parlay.lockedAt);
+  const refused = [
+    await lock(parlay.id),
+    await add(parlay.id, 2),
+    await player.call('PATCH', `/api/parlays/${parlay.id}`, { insured: true }),
+    await player.call('DELETE', `/api/parlays/${parlay.id}`),
+    await player.call('DELETE', `/api/parlays/${parlay.id}/selections/${parlay.selections[0].id}`),
+  ];
+  assert.deepEqual(refused.map((r) => r.code), Array(5).fill('PARLAY_LOCKED'));
+  assert.deepEqual((await picks()).map((p) => p.status), ['locked', 'locked']);
+  assert.notEqual((await new Player().call('POST', `/api/parlays/${parlay.id}/lock`)).status, 200);
+});
+
 test('a pick in a parlay is not deleted behind its back', options, async () => {
   const parlay = await start(0);
   assert.equal((await player.call('DELETE', `/api/bets/selections/${parlay.selections[0].id}`)).code, 'IN_PARLAY');

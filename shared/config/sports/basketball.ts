@@ -32,7 +32,7 @@ const oneFor = (participant: number, applies: boolean) => (applies ? { participa
 
 // Checked against the box scores of 240 NBA games. In "Smith steals", "Smith blocks Jones's shot"
 // and "(Smith assists)", Smith is the second participant.
-const METRIC_SOURCES: Record<string, MetricSource> = {
+export const METRIC_SOURCES: Record<string, MetricSource> = {
   points: {
     playerKey: 'points',
     teamKey: 'points',
