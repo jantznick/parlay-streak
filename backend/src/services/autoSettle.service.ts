@@ -1,5 +1,5 @@
 /**
- * Settles NBA bets by itself: a bet on a quarter or half when that is over, the rest after the game. Results from
+ * Settles NBA and NHL bets by itself: a bet on a quarter, half or period when that is over, the rest after the game. Results from
  * during the game are looked at again when it ends, and every result once more a day later.
  * What may be settled, and when a result is certain, is decided in autoSettleRules.ts.
  */
@@ -12,13 +12,13 @@ import { ParlayLockingService } from './parlayLocking.service';
 import { applySettledResults } from './streak.service';
 import {
   assessGame,
-  AUTO_SETTLE_LEAGUE,
-  AUTO_SETTLE_SPORT,
+  AUTO_SETTLE_LEAGUES,
   BOX_SCORE_DELAY_MS,
   canSettleDuringGame,
   checkBet,
   isAutoSettleBet,
   isAutoSettleGame,
+  leagueOf,
   needsBoxScore,
   OVERDUE_MS,
 } from './autoSettleRules';
@@ -30,10 +30,17 @@ export const CORRECTION_CHECK_AFTER_MS = 36 * 60 * 60 * 1000;
 /** Games older than this are not looked at again. */
 const CORRECTION_CHECK_UNTIL_MS = 7 * 24 * 60 * 60 * 1000;
 
+const SPORTS = AUTO_SETTLE_LEAGUES.map(({ sport }) => sport);
+
 const UNREADABLE = 'The number for this pick is missing, or the play-by-play does not match the box score.';
 
 export interface GameDataSource {
   getGameData(sport: string, league: string, gameId: string): Promise<any>;
+}
+
+function readGame(source: GameDataSource, game: Game): Promise<any> {
+  const { sport, league } = leagueOf(game)!;
+  return source.getGameData(sport, league, game.externalId || '');
 }
 
 export interface AutoSettleSummary {
@@ -54,7 +61,7 @@ export async function runAutoSettle(
 
   const games = await prisma.game.findMany({
     where: {
-      sport: AUTO_SETTLE_SPORT,
+      sport: { in: SPORTS },
       startTime: { lte: now },
       bets: { some: { outcome: 'pending' } },
     },
@@ -99,7 +106,7 @@ async function settleGame(
   now: Date,
   summary: AutoSettleSummary
 ): Promise<void> {
-  const gameData = await source.getGameData(AUTO_SETTLE_SPORT, AUTO_SETTLE_LEAGUE, game.externalId || '');
+  const gameData = await readGame(source, game);
   const assessment = assessGame(gameData, game, now);
 
   switch (assessment.kind) {
@@ -160,11 +167,11 @@ async function settleGame(
         const config = bet.config as unknown as BetConfig;
         const boxScoreIsFresh =
           assessment.endTime && now.getTime() - assessment.endTime.getTime() < BOX_SCORE_DELAY_MS;
-        if (boxScoreIsFresh && needsBoxScore(config)) {
+        if (boxScoreIsFresh && needsBoxScore(config, game.sport)) {
           summary.waiting++;
           continue;
         }
-        const check = checkBet(config, gameData);
+        const check = checkBet(config, gameData, game.sport);
         if (check.kind === 'void') {
           if (await voidBet(prisma, bet.id, check.reason, now)) summary.voided++;
           continue;
@@ -202,7 +209,7 @@ export async function checkForCorrections(
   const ago = (ms: number) => new Date(now.getTime() - ms);
   const games = await prisma.game.findMany({
     where: {
-      sport: AUTO_SETTLE_SPORT,
+      sport: { in: SPORTS },
       startTime: { gte: ago(CORRECTION_CHECK_UNTIL_MS), lte: ago(CORRECTION_CHECK_AFTER_MS) },
     },
     include: { bets: { where: { outcome: { in: ['win', 'loss', 'push'] } } } },
@@ -220,7 +227,7 @@ export async function checkForCorrections(
     if (bets.length === 0 || bets.every((bet) => bet.lastFetchedAt && bet.lastFetchedAt > ago(OVERDUE_RECHECK_MS))) continue;
 
     try {
-      const gameData = await source.getGameData(AUTO_SETTLE_SPORT, AUTO_SETTLE_LEAGUE, game.externalId || '');
+      const gameData = await readGame(source, game);
       if (!gameData?.header?.id) throw new Error('ESPN returned no data');
       const assessment = assessGame(gameData, game, now);
       for (const bet of bets) {
@@ -253,16 +260,17 @@ export async function checkForCorrections(
 export async function checkEarlyResults(prisma: PrismaClient, source: GameDataSource, now: Date = new Date()): Promise<number> {
   const ago = (ms: number) => new Date(now.getTime() - ms);
   const games = await prisma.game.findMany({
-    where: { sport: AUTO_SETTLE_SPORT, startTime: { gte: ago(CORRECTION_CHECK_AFTER_MS), lte: now } },
+    where: { sport: { in: SPORTS }, startTime: { gte: ago(CORRECTION_CHECK_AFTER_MS), lte: now } },
     include: { bets: { where: { metadata: { path: ['settledDuringGame'], equals: true } } } },
   });
 
   let listed = 0;
   for (const game of games) {
+    if (!isAutoSettleGame(game)) continue;
     const bets = game.bets.filter((bet) => !(bet.metadata as any).finalCheck && !(bet.metadata as any).corrections);
     if (bets.length === 0 || bets.every((bet) => bet.lastFetchedAt && bet.lastFetchedAt > ago(BOX_SCORE_DELAY_MS))) continue;
     try {
-      const gameData = await source.getGameData(AUTO_SETTLE_SPORT, AUTO_SETTLE_LEAGUE, game.externalId || '');
+      const gameData = await readGame(source, game);
       const assessment = assessGame(gameData, game, now);
       const over = assessment.kind === 'final' && now.getTime() - (assessment.endTime ?? game.startTime).getTime() >= BOX_SCORE_DELAY_MS;
       if (assessment.kind === 'final') {
@@ -294,7 +302,7 @@ export async function checkEarlyResults(prisma: PrismaClient, source: GameDataSo
 function findCorrection(bet: Bet, gameData: any, sport: string): string | null {
   const config = bet.config as unknown as BetConfig;
   const saved = (bet.metadata as any).resolution;
-  const check = checkBet(config, gameData);
+  const check = checkBet(config, gameData, sport);
   const fresh = check.kind === 'ok' ? resolveBet(config, gameData, getSportConfig(sport)) : null;
   if (!fresh?.resolved) {
     // Totals that do not add up at the end say nothing about a quarter that did add up when it was settled

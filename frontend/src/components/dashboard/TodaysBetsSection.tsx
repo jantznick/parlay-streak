@@ -17,6 +17,7 @@ export function TodaysBetsSection() {
   const [games, setGames] = useState<Game[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sport, setSport] = useState<string | null>(null);
   
   
   // Check if we're viewing today or a future date
@@ -145,6 +146,12 @@ export function TodaysBetsSection() {
     );
   }
 
+  const leagueName = (game: Game): string => String(game.metadata?.league?.id ?? game.sport).toUpperCase();
+  const sports = [...new Map(games.map((game) => [leagueName(game), getSportEmoji(game.sport)]))];
+  // Another day may not have the chosen sport
+  const chosen = sports.some(([name]) => name === sport) ? sport : null;
+  const shownGames = chosen ? games.filter((game) => leagueName(game) === chosen) : games;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-0">
@@ -153,7 +160,7 @@ export function TodaysBetsSection() {
             {dateLabel}'s Available Picks
           </h2>
           <p className="text-slate-400 text-xs sm:text-sm mt-1">
-            {games.length} game{games.length !== 1 ? 's' : ''} with {games.reduce((sum, g) => sum + (g.bets?.length || 0), 0)} available pick{games.reduce((sum, g) => sum + (g.bets?.length || 0), 0) !== 1 ? 's' : ''}
+            {shownGames.length} game{shownGames.length !== 1 ? 's' : ''} with {shownGames.reduce((sum, g) => sum + (g.bets?.length || 0), 0)} available pick{shownGames.reduce((sum, g) => sum + (g.bets?.length || 0), 0) !== 1 ? 's' : ''}
           </p>
         </div>
         <button
@@ -164,8 +171,25 @@ export function TodaysBetsSection() {
         </button>
       </div>
 
+      {sports.length > 1 && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Show one sport">
+          {[[null, ''] as const, ...sports].map(([name, emoji]) => (
+            <button
+              key={name ?? 'all'}
+              onClick={() => setSport(name)}
+              aria-current={chosen === name}
+              className={`px-4 py-2 rounded-lg text-sm transition ${
+                chosen === name ? 'bg-orange-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+              }`}
+            >
+              {name ? `${emoji} ${name}` : 'All'}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="grid gap-6">
-        {games.map((game) => {
+        {shownGames.map((game) => {
           const sortedBets = [...(game.bets || [])].sort((a, b) => a.priority - b.priority);
           
           return (

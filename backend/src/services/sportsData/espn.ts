@@ -2,24 +2,41 @@
  * ESPN's public pages as the data source. Its terms allow personal use only, so this is for building
  * and testing at home; a business needs another source.
  */
-import { BASKETBALL_CONFIG, boxScoreAddsUp, getBoxScorePlayers } from '@shared/config/sports/basketball';
+import type { SportConfig } from '@shared/types/sports';
 import { ApiSportsService } from '../apiSports.service';
+import { getSportConfig } from '../betResolution.service';
 import { mapEspnStatus } from '../espnStatus';
 import type { FinishedGame, RecentTeam, RosterPlayer, SportsDataSource } from './types';
 
-const THREES = 'threePointFieldGoalsMade-threePointFieldGoalsAttempted';
-const FREE_THROWS = 'freeThrowsMade-freeThrowsAttempted';
-const PLAYER_METRICS = ['points', 'rebounds', 'assists', 'three_pointers_made', 'steals', 'blocks', 'free_throws_made'];
-const TEAM_METRICS = ['rebounds', 'assists', 'three_pointers_made', 'steals', 'blocks', 'turnovers', 'free_throws_made'];
-const PERIODS = ['FULL_GAME', 'Q1', 'Q2', 'Q3', 'Q4', 'H1'] as const;
+interface RecentNumbers {
+  /** Which of a player's numbers to keep. A game where one of them does not add up is not used. */
+  players: string[];
+  teams: string[];
+  /** Players who cannot be picked for: it is not known ahead which goalie plays */
+  skipTable?: string;
+  /** How well known a player is, when the numbers above do not say */
+  fame?: (stats: Record<string, string>) => number;
+}
+
+const RECENT: Record<string, RecentNumbers> = {
+  basketball: {
+    players: ['points', 'rebounds', 'assists', 'three_pointers_made', 'steals', 'blocks', 'free_throws_made'],
+    teams: ['rebounds', 'assists', 'three_pointers_made', 'steals', 'blocks', 'turnovers', 'free_throws_made'],
+  },
+  hockey: {
+    players: ['shots', 'hits', 'blocked_shots', 'takeaways', 'faceoffs_won'],
+    teams: ['shots', 'hits', 'blocked_shots', 'takeaways', 'faceoffs_won', 'saves'],
+    skipTable: 'goalies',
+    fame: (stats) => Number(stats.goals) + Number(stats.assists),
+  },
+};
 
 /** Counted the same way as settling does it */
-function teamCounts(data: any, teamId: string): RecentTeam['counts'] {
+function teamCounts(data: any, teamId: string, metrics: string[], { box, time_periods }: SportConfig): RecentTeam['counts'] {
   const counts: RecentTeam['counts'] = {};
-  for (const metric of TEAM_METRICS) {
-    const read = BASKETBALL_CONFIG.metrics.find((m) => m.value === metric)?.endGameStatFetchKey;
-    if (typeof read !== 'function' || !boxScoreAddsUp(data, metric)) continue;
-    const values = PERIODS.map((period) => [period, read(data, teamId, 'TEAM', period)] as const);
+  for (const metric of metrics) {
+    if (!box.addsUp(data, metric)) continue;
+    const values = time_periods.map(({ value }) => [value, box.getStat(metric)(data, teamId, 'TEAM', value)] as const);
     counts[metric] = Object.fromEntries(values.filter(([, value]) => value !== null));
   }
   return counts;
@@ -27,7 +44,7 @@ function teamCounts(data: any, teamId: string): RecentTeam['counts'] {
 
 export class EspnSource extends ApiSportsService implements SportsDataSource {
   async getFinishedGame(sport: string, league: string, gameId: string): Promise<FinishedGame | null> {
-    return toFinishedGame(await this.getGameData(sport, league, gameId));
+    return toFinishedGame(await this.getGameData(sport, league, gameId), sport);
   }
 
   async getRosterPlayers(sport: string, league: string, teamId: string): Promise<RosterPlayer[]> {
@@ -36,48 +53,44 @@ export class EspnSource extends ApiSportsService implements SportsDataSource {
   }
 }
 
-export function toFinishedGame(data: any): FinishedGame | null {
+export function toFinishedGame(data: any, sport = 'basketball'): FinishedGame | null {
+  const config = getSportConfig(sport);
+  const wanted = RECENT[sport.toLowerCase()];
   const id = String(data?.header?.id ?? '');
   const competition = data?.header?.competitions?.find((c: any) => String(c.id) === id);
   if (!id || mapEspnStatus(competition?.status?.type) !== 'completed') return null;
-  if (!PLAYER_METRICS.every((metric) => boxScoreAddsUp(data, metric))) return null;
+  if (!wanted.players.every((metric) => config.box.addsUp(data, metric))) return null;
 
   const team = (side: 'home' | 'away'): RecentTeam | null => {
     const found = competition.competitors?.find((c: any) => c.homeAway === side);
-    const quarters = (found?.linescores || []).map((line: any) => Number(line.displayValue));
-    const points = Number(found?.score);
-    const total = quarters.reduce((sum: number, value: number) => sum + value, 0);
-    return quarters.length >= 4 && points > 0 && total === points ? { id: String(found.team.id), points, quarters, counts: teamCounts(data, String(found.team.id)) } : null;
+    const periods = (found?.linescores || []).map((line: any) => Number(line.displayValue));
+    const score = Number(found?.score);
+    const total = periods.reduce((sum: number, value: number) => sum + value, 0);
+    if (periods.length < config.minPeriods || total !== score || (score === 0 && !config.canEndWithoutScore)) return null;
+    return { id: String(found.team.id), score, periods, counts: teamCounts(data, String(found.team.id), wanted.teams, config) };
   };
   const home = team('home');
   const away = team('away');
   if (!home || !away) return null;
 
-  const names = new Map<string, string>(
-    (data.boxscore?.players || []).flatMap((group: any) =>
-      (group.statistics?.[0]?.athletes || []).map((line: any) => [String(line.athlete?.id), line.athlete?.displayName])
-    )
-  );
-  const players = getBoxScorePlayers(data)
-    .filter((p) => Number(p.stats.minutes) > 0)
+  const players = config.box.players(data)
+    .filter((p) => (p.minutes ?? 0) > 0 && p.group !== wanted.skipTable)
     .map((p) => ({
       id: p.id,
-      name: names.get(p.id) || '',
+      name: p.name,
       teamId: p.teamId,
-      minutes: Number(p.stats.minutes),
-      points: Number(p.stats.points),
-      rebounds: Number(p.stats.rebounds),
-      assists: Number(p.stats.assists),
-      threes: Number(p.stats[THREES].split('-')[0]),
-      steals: Number(p.stats.steals),
-      blocks: Number(p.stats.blocks),
-      freeThrows: Number(p.stats[FREE_THROWS].split('-')[0]),
+      minutes: Math.round(p.minutes!),
+      numbers: {
+        ...Object.fromEntries(wanted.players.map((metric) => [metric, config.box.getStat(metric)(data, p.id, 'PLAYER') ?? 0])),
+        ...(wanted.fame ? { fame: wanted.fame(p.stats) } : {}),
+      },
     }));
   return { id, startTime: new Date(competition.date).toISOString(), home, away, players };
 }
 
 export function toRosterPlayers(roster: any): RosterPlayer[] {
-  const athletes = roster?.athletes;
+  // Basketball lists the players, hockey groups of players
+  const athletes = roster?.athletes?.flatMap?.((entry: any) => entry.items ?? [entry]);
   if (!Array.isArray(athletes) || athletes.length === 0) throw new Error('The roster is empty');
   return athletes.map((athlete: any) => ({
     id: String(athlete.id),

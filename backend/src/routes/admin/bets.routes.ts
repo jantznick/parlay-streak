@@ -475,7 +475,7 @@ router.post('/:betId/resolve', requireAuth, requireAdmin, requireFeature('ADMIN_
     // Resolve the bet
     const betConfig = bet.config as unknown as BetConfig;
     if (isAutoSettleGame(bet.game) && isAutoSettleBet(betConfig)) {
-      const check = checkBet(betConfig, gameData);
+      const check = checkBet(betConfig, gameData, sport);
       if (check.kind === 'void') {
         const voided = await voidBet(prisma, betId, check.reason, new Date());
         if (!voided) {

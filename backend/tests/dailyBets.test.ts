@@ -84,7 +84,7 @@ test('matchups on a real game are settled by the numbers they were made from, an
   const rosterOf = (id: string) => real.players.filter((p) => p.teamId === id).map((p) => ({ id: p.id, name: p.name, available: true }));
   let checked = 0;
   for (let i = 0; i < 20; i++) {
-    const history = past.map((g, k) => ({ ...g, players: g.players.map((p) => ({ ...p, rebounds: p.rebounds + (k % 3), assists: p.assists + (k % 2), threes: p.threes + (k % 4) })) }));
+    const history = past.map((g, k) => ({ ...g, players: g.players.map((p) => ({ ...p, numbers: { ...p.numbers, rebounds: p.numbers.rebounds + (k % 3), assists: p.numbers.assists + (k % 2), three_pointers_made: p.numbers.three_pointers_made + (k % 4) } })) }));
     const bets = makeBets({ externalId: `r${i}`, home: team('home'), away: team('away'), rosters: { home: rosterOf(real.home.id), away: rosterOf(real.away.id) } }, new RecentForm(history));
     for (const { config } of bets.filter((bet) => bet.autoKey.startsWith('matchup'))) {
       assert.deepEqual(checkBet(config, data), { kind: 'ok' });
@@ -150,12 +150,12 @@ test('days follow US Eastern time', () => {
 test('ESPN: a finished game becomes our own shape, an unfinished one or one that does not add up is refused', () => {
   const data = fixture('final-overtime');
   const finished = toFinishedGame(data)!;
-  assert.equal(finished.home.quarters.length, 5);
-  assert.equal(finished.home.quarters.reduce((a, b) => a + b, 0), finished.home.points);
+  assert.equal(finished.home.periods.length, 5);
+  assert.equal(finished.home.periods.reduce((a, b) => a + b, 0), finished.home.score);
   for (const side of [finished.home, finished.away]) {
     const own = finished.players.filter((p) => p.teamId === side.id);
-    assert.equal(own.reduce((sum, p) => sum + p.points, 0), side.points);
-    assert.ok(own.every((p) => p.name && p.minutes > 0 && Number.isInteger(p.threes)));
+    assert.equal(own.reduce((sum, p) => sum + p.numbers.points, 0), side.score);
+    assert.ok(own.every((p) => p.name && p.minutes > 0 && Number.isInteger(p.numbers.three_pointers_made)));
   }
   assert.equal(toFinishedGame(fixture('scheduled')), null);
   assert.equal(toFinishedGame(fixture('postponed')), null);

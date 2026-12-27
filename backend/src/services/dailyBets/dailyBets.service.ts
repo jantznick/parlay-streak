@@ -10,11 +10,13 @@ import type { DailyBetsRunSummary } from '@shared/types';
 import { logger } from '../../utils/logger';
 import { saveGame } from '../gameStore';
 import type { FinishedGame, RosterPlayer, SportsDataSource } from '../sportsData';
-import { BETS_PER_GAME, makeBets, playersIn, RecentForm, type BetDraft, type TeamInfo } from './betRules';
+import { BETS_PER_GAME, makeBets, playersIn, RecentForm, type BetDraft, type LeagueRules, type TeamInfo } from './betRules';
 import { addDays, daysBetween, easternDay, easternHour } from './easternDay';
+import { NBA } from './nba';
+import { NHL } from './nhl';
 
-const SPORT = 'basketball';
-const LEAGUE = 'nba';
+/** One after the other. A league that fails does not stop the next. */
+export const LEAGUES: LeagueRules[] = [NBA, NHL];
 
 export const DAYS_AHEAD = 7;
 /** Recent results are read this far back: about 12 games per team */
@@ -30,6 +32,7 @@ const STALE_RUN_MS = 30 * 60 * 1000;
 const OFF_SCHEDULE = 'The game is no longer on the schedule.';
 
 export interface RunOptions {
+  leagues?: LeagueRules[];
   now?: Date;
   requestGapMs?: number;
 }
@@ -40,7 +43,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function makeDailyBets(
   prisma: PrismaClient,
   source: SportsDataSource,
-  { now = new Date(), requestGapMs = REQUEST_GAP_MS }: RunOptions = {}
+  { now = new Date(), requestGapMs = REQUEST_GAP_MS, leagues = LEAGUES }: RunOptions = {}
 ): Promise<DailyBetsRunSummary> {
   const run = await prisma.dailyBetsRun.create({ data: { startedAt: now } });
   const summary: DailyBetsRunSummary = { games: 0, made: 0, replaced: 0, kept: 0, closed: 0, problems: [] };
@@ -53,70 +56,85 @@ export async function makeDailyBets(
     }
   };
 
-  try {
-    const today = easternDay(now);
-    summary.resultsThrough = await readRecentResults(prisma, source, today, ask, summary);
-    const recent = await prisma.recentGame.findMany({ where: { startTime: { gte: new Date(`${addDays(today, -DAYS_BACK)}T00:00:00Z`) } } });
-    const form = new RecentForm(recent.map((row) => row.data as unknown as FinishedGame));
-
-    const games: Game[] = [];
-    const daysRead: string[] = [];
-    for (const day of daysBetween(today, addDays(today, DAYS_AHEAD - 1))) {
-      try {
-        for (const game of await ask(() => source.getGames(SPORT, LEAGUE, day))) games.push(await saveGame(prisma, game));
-        daysRead.push(day);
-      } catch (error: any) {
-        summary.problems.push(`Schedule for ${day}: ${error.message}`);
-      }
+  const today = easternDay(now);
+  let failure: unknown;
+  for (const rules of leagues) {
+    try {
+      await makeLeagueBets(prisma, source, rules, now, ask, summary);
+    } catch (error: any) {
+      logger.error(`Daily bets for the ${rules.name} failed: ${error.message}`);
+      summary.problems.push(`${rules.name}: ${error.message}`);
+      failure ??= error;
     }
-
-    const rosters = new Map<string, RosterPlayer[] | null>();
-    const rosterOf = async (teamId: string) => {
-      if (!rosters.has(teamId)) {
-        rosters.set(
-          teamId,
-          await ask(() => source.getRosterPlayers(SPORT, LEAGUE, teamId)).catch((error: any) => {
-            summary.problems.push(`Roster of team ${teamId}: ${error.message}`);
-            return null;
-          })
-        );
-      }
-      return rosters.get(teamId)!;
-    };
-
-    for (const game of games) {
-      if (game.status === 'postponed' || game.status === 'canceled') {
-        summary.closed += await closeBets(prisma, game.id, `Game ${game.status}.`);
-        continue;
-      }
-      if (game.status !== 'scheduled' || game.startTime <= now) continue;
-      try {
-        const teams = teamsOf(game);
-        // No points in asking for the rosters of an exhibition team
-        if (!form.knows(teams.home.id) || !form.knows(teams.away.id)) continue;
-        const home = await rosterOf(teams.home.id);
-        const away = await rosterOf(teams.away.id);
-        // Without both rosters it is not known who is hurt, so the bets stay as they are
-        if (!home || !away) continue;
-        const drafts = makeBets({ externalId: game.externalId!, ...teams, rosters: { home, away } }, form);
-        await updateGameBets(prisma, game, drafts, unavailablePlayers(home, away), summary);
-        summary.games++;
-      } catch (error: any) {
-        logger.error(`Daily bets for game ${game.id} failed: ${error.message}`);
-        summary.problems.push(`${game.awayTeam} @ ${game.homeTeam}: ${error.message}`);
-      }
-    }
-
-    summary.closed += await closeMissingGames(prisma, new Set(games.map((game) => game.id)), daysRead, now);
-    await prisma.recentGame.deleteMany({ where: { startTime: { lt: new Date(`${addDays(today, -KEEP_RESULTS_DAYS)}T00:00:00Z`) } } });
-  } catch (error: any) {
-    summary.problems.push(error.message);
-    await finishRun(prisma, run.id, false, summary);
-    throw error;
   }
+  if (!failure) await prisma.recentGame.deleteMany({ where: { startTime: { lt: new Date(`${addDays(today, -KEEP_RESULTS_DAYS)}T00:00:00Z`) } } });
   // With no schedule at all nothing was done, so the next check tries again
-  await finishRun(prisma, run.id, !summary.problems.some((problem) => problem.startsWith('Schedule')), summary);
+  await finishRun(prisma, run.id, !failure && !summary.problems.some((problem) => problem.includes('Schedule for')), summary);
+  if (failure) throw failure;
   return summary;
+}
+
+type Ask = <T>(request: () => Promise<T>) => Promise<T>;
+
+async function makeLeagueBets(
+  prisma: PrismaClient, source: SportsDataSource, rules: LeagueRules, now: Date, ask: Ask, summary: DailyBetsRunSummary
+): Promise<void> {
+  const { sport, league, name } = rules;
+  const today = easternDay(now);
+  const through = await readRecentResults(prisma, source, rules, today, ask, summary);
+  summary.resultsThrough = { ...summary.resultsThrough, [league]: through };
+  const recent = await prisma.recentGame.findMany({ where: { league, startTime: { gte: new Date(`${addDays(today, -DAYS_BACK)}T00:00:00Z`) } } });
+  const form = new RecentForm(recent.map((row) => row.data as unknown as FinishedGame), rules);
+
+  const games: Game[] = [];
+  const daysRead: string[] = [];
+  for (const day of daysBetween(today, addDays(today, DAYS_AHEAD - 1))) {
+    try {
+      for (const game of await ask(() => source.getGames(sport, league, day))) games.push(await saveGame(prisma, game));
+      daysRead.push(day);
+    } catch (error: any) {
+      summary.problems.push(`${name}: Schedule for ${day}: ${error.message}`);
+    }
+  }
+
+  const rosters = new Map<string, RosterPlayer[] | null>();
+  const rosterOf = async (teamId: string) => {
+    if (!rosters.has(teamId)) {
+      rosters.set(
+        teamId,
+        await ask(() => source.getRosterPlayers(sport, league, teamId)).catch((error: any) => {
+          summary.problems.push(`${name}: Roster of team ${teamId}: ${error.message}`);
+          return null;
+        })
+      );
+    }
+    return rosters.get(teamId)!;
+  };
+
+  for (const game of games) {
+    if (game.status === 'postponed' || game.status === 'canceled') {
+      summary.closed += await closeBets(prisma, game.id, `Game ${game.status}.`);
+      continue;
+    }
+    if (game.status !== 'scheduled' || game.startTime <= now) continue;
+    try {
+      const teams = teamsOf(game);
+      // No points in asking for the rosters of an exhibition team
+      if (!form.knows(teams.home.id) || !form.knows(teams.away.id)) continue;
+      const home = await rosterOf(teams.home.id);
+      const away = await rosterOf(teams.away.id);
+      // Without both rosters it is not known who is hurt, so the bets stay as they are
+      if (!home || !away) continue;
+      const drafts = makeBets({ externalId: game.externalId!, ...teams, rosters: { home, away } }, form);
+      await updateGameBets(prisma, game, drafts, unavailablePlayers(home, away), summary);
+      summary.games++;
+    } catch (error: any) {
+      logger.error(`Daily bets for game ${game.id} failed: ${error.message}`);
+      summary.problems.push(`${game.awayTeam} @ ${game.homeTeam}: ${error.message}`);
+    }
+  }
+
+  summary.closed += await closeMissingGames(prisma, league, new Set(games.map((game) => game.id)), daysRead, now);
 }
 
 async function finishRun(prisma: PrismaClient, id: string, ok: boolean, summary: DailyBetsRunSummary) {
@@ -133,15 +151,16 @@ async function finishRun(prisma: PrismaClient, id: string, ok: boolean, summary:
 async function readRecentResults(
   prisma: PrismaClient,
   source: SportsDataSource,
+  { sport, league, name }: LeagueRules,
   today: string,
-  ask: <T>(request: () => Promise<T>) => Promise<T>,
+  ask: Ask,
   summary: DailyBetsRunSummary
 ): Promise<string> {
   const oldest = addDays(today, -DAYS_BACK);
   const last = await prisma.dailyBetsRun.findFirst({ where: { ok: true }, orderBy: { startedAt: 'desc' } });
-  const through = (last?.summary as unknown as DailyBetsRunSummary | null)?.resultsThrough;
-  // Results saved before the matchups existed lack some numbers, and are read again once
-  const saved = await prisma.recentGame.findMany({ where: { startTime: { gte: new Date(`${oldest}T00:00:00Z`) } } });
+  const through = (last?.summary as unknown as DailyBetsRunSummary | null)?.resultsThrough?.[league];
+  // Results saved by an older version lack some numbers, and are read again once
+  const saved = await prisma.recentGame.findMany({ where: { league, startTime: { gte: new Date(`${oldest}T00:00:00Z`) } } });
   const upToDate = new Set(saved.filter((row) => hasAllNumbers(row.data)).map((row) => row.externalId));
   const first = through && through >= oldest && upToDate.size === saved.length ? addDays(through, 1) : oldest;
 
@@ -149,26 +168,26 @@ async function readRecentResults(
   let gap = false;
   for (const day of daysBetween(first, addDays(today, -1))) {
     try {
-      for (const game of await ask(() => source.getGames(SPORT, LEAGUE, day))) {
+      for (const game of await ask(() => source.getGames(sport, league, day))) {
         if (game.status === 'postponed' || game.status === 'canceled') continue;
         if (game.status !== 'completed') {
           gap = true; // Still being played, just after midnight
           continue;
         }
         if (upToDate.has(game.externalId)) continue;
-        const finished = await ask(() => source.getFinishedGame(SPORT, LEAGUE, game.externalId));
+        const finished = await ask(() => source.getFinishedGame(sport, league, game.externalId));
         if (!finished) {
           // The numbers do not add up. One game less in the averages does no harm.
           logger.warn(`Daily bets: game ${game.externalId} has no usable numbers and is left out`);
           await prisma.recentGame.deleteMany({ where: { externalId: game.externalId } });
           continue;
         }
-        const row = { startTime: new Date(finished.startTime), data: finished as unknown as Prisma.InputJsonValue };
+        const row = { league, startTime: new Date(finished.startTime), data: finished as unknown as Prisma.InputJsonValue };
         await prisma.recentGame.upsert({ where: { externalId: finished.id }, create: { externalId: finished.id, ...row }, update: row });
       }
     } catch (error: any) {
       gap = true;
-      summary.problems.push(`Results of ${day}: ${error.message}`);
+      summary.problems.push(`${name}: Results of ${day}: ${error.message}`);
     }
     if (!gap) complete = day;
   }
@@ -177,7 +196,7 @@ async function readRecentResults(
 
 function hasAllNumbers(data: unknown): boolean {
   const game = data as Partial<FinishedGame>;
-  return !!game.home?.counts && !!game.away?.counts;
+  return game.home?.score !== undefined && !!game.home.counts && !!game.away?.counts;
 }
 
 function teamsOf(game: Game): { home: TeamInfo; away: TeamInfo } {
@@ -297,14 +316,14 @@ async function closeBets(prisma: PrismaClient, gameId: string, reason: string): 
 }
 
 /** Games we saved for a day that the schedule of that day no longer lists */
-async function closeMissingGames(prisma: PrismaClient, listed: Set<string>, daysRead: string[], now: Date): Promise<number> {
+async function closeMissingGames(prisma: PrismaClient, league: string, listed: Set<string>, daysRead: string[], now: Date): Promise<number> {
   const saved = await prisma.game.findMany({
     where: { startTime: { gt: now }, status: 'scheduled', bets: { some: { autoKey: { not: null }, outcome: 'pending' } } },
-    select: { id: true, startTime: true },
+    select: { id: true, startTime: true, metadata: true },
   });
   let closed = 0;
   for (const game of saved) {
-    if (listed.has(game.id) || !daysRead.includes(easternDay(game.startTime))) continue;
+    if ((game.metadata as any)?.league?.id !== league || listed.has(game.id) || !daysRead.includes(easternDay(game.startTime))) continue;
     closed += await closeBets(prisma, game.id, OFF_SCHEDULE);
   }
   return closed;

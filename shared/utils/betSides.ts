@@ -1,14 +1,44 @@
 const NUMBERS: Record<string, string> = {
   field_goals_made: 'baskets', field_goals_attempted: 'shots', three_pointers_made: 'threes', free_throws_made: 'free throws',
+  faceoffs_won: 'faceoff wins',
 };
 const PERIODS: Record<string, string> = {
   Q1: '1st quarter', Q2: '2nd quarter', Q3: '3rd quarter', Q4: '4th quarter', H1: '1st half', H2: '2nd half', OT: 'overtime',
+  P1: '1st period', P2: '2nd period', P3: '3rd period',
 };
 
 /** "1st quarter threes" */
-function describeNumber(participant: any): string {
+export function describeNumber(participant: any): string {
   const number = NUMBERS[participant.metric] ?? String(participant.metric).replace(/_/g, ' ');
   return [PERIODS[participant.time_period], number].filter(Boolean).join(' ');
+}
+
+/** Nobody can score half a point: over 24.5 is the same as "25 or more" */
+export function describeGoal(side: string, line: unknown): string {
+  const threshold = Number(line) || 0;
+  if (threshold % 1 === 0) return side === 'over' ? `More than ${threshold}` : `Fewer than ${threshold}`;
+  return side === 'over' ? `${Math.ceil(threshold)} or more` : `${Math.floor(threshold)} or fewer`;
+}
+
+/** Two different numbers against each other, such as rebounds against threes */
+export const isMatchup = (config: any): boolean =>
+  !!config?.participant_1 && !!config?.participant_2 && describeNumber(config.participant_1) !== describeNumber(config.participant_2);
+
+/** The picked side of a comparison in a few words: "Reaves free throws over Coward rebounds" */
+export function describeComparison(config: any, side: string, name1: string, name2: string): string {
+  const { participant_1: p1, participant_2: p2, spread } = config;
+  const [own, rival] = side === 'participant_1' ? [name1, name2] : [name2, name1];
+  if (isMatchup(config)) {
+    const headStart = spread ? Math.floor(spread.value) : 0;
+    const helped = spread?.direction === '+' ? 'participant_1' : 'participant_2';
+    const [ownNumber, rivalNumber] = side === 'participant_1' ? [p1, p2] : [p2, p1];
+    const start = headStart === 0 ? '' : side === helped ? ` (starts ${headStart} up)` : ` (${headStart} down at the start)`;
+    return `${own} ${describeNumber(ownNumber)} over ${rival} ${describeNumber(rivalNumber)}${start}`;
+  }
+  if (!spread) return `${own} over ${rival}`;
+  // "Magic by 15 or more", "Bucks win or stay within 14"
+  const givesPoints = (spread.direction === '-') === (side === 'participant_1');
+  return givesPoints ? `${own} by ${Math.floor(spread.value) + 1} or more` : `${own} win or stay within ${Math.floor(spread.value)}`;
 }
 
 /**
@@ -56,8 +86,7 @@ export function getBetSideLabels(bet: { betType: string; config?: any }, game: {
     }
     
     // Two different numbers: say which one belongs to whom
-    const isMatchup = participant1 && participant2 && describeNumber(participant1) !== describeNumber(participant2);
-    if (isMatchup) {
+    if (isMatchup(compConfig)) {
       const { direction, value } = compConfig.spread ?? { direction: '+', value: 0 };
       // The half point only decides a tie, and the question says who wins that
       const headStart = Math.floor(value);
@@ -87,12 +116,10 @@ export function getBetSideLabels(bet: { betType: string; config?: any }, game: {
       side2: { value: 'participant_2', label: name2 }
     };
   } else if (bet.betType === 'THRESHOLD') {
-    const threshold = Number((config as any).threshold) || 0;
-    // Nobody can score half a point: 24.5 is the same as "25 or more"
-    const isHalf = threshold % 1 !== 0;
+    const { threshold } = config as any;
     return {
-      side1: { value: 'over', label: isHalf ? `${Math.ceil(threshold)} or more` : `More than ${threshold}` },
-      side2: { value: 'under', label: isHalf ? `${Math.floor(threshold)} or fewer` : `Fewer than ${threshold}` }
+      side1: { value: 'over', label: describeGoal('over', threshold) },
+      side2: { value: 'under', label: describeGoal('under', threshold) }
     };
   } else if (bet.betType === 'EVENT') {
     return {

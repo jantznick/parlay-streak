@@ -147,7 +147,7 @@ export interface DailyBetsRunSummary {
   kept: number;
   closed: number; // no longer open for new picks
   problems: string[];
-  resultsThrough?: string; // the last day whose results are in the averages
+  resultsThrough?: Record<string, string>; // per league, the last day whose results are in the averages
 }
 
 /** What the admin page shows about the daily bets */

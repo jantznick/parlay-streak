@@ -6,7 +6,7 @@
 // Import from root shared folder (relative path from backend/src/services)
 // The shared folder is at the repo root level
 const { resolveBet } = require('@shared/utils/betResolution');
-const { SPORT_CONFIGS } = require('@shared/config/sports/basketball');
+const { SPORT_CONFIGS } = require('@shared/config/sports');
 import { mapEspnStatus } from './espnStatus';
 
 // Type import for TypeScript (using require for runtime)
@@ -105,7 +105,7 @@ export function extractLiveGameInfo(
       // Q1, Q2, Q3, Q4 for quarters
       // H1, H2 for halves
       // OT for overtime
-      if (tpValue === `Q${period}` || tpValue === `QUARTER_${period}`) {
+      if (tpValue === `Q${period}` || tpValue === `P${period}` || tpValue === `QUARTER_${period}`) {
         return true;
       }
       // For halves: period 1-2 might be H1, period 3-4 might be H2
