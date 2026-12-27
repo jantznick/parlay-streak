@@ -3,6 +3,7 @@
  */
 
 import { PrismaClient } from '@prisma/client';
+import { calculateInsuranceCost } from '@shared/utils/parlay';
 import { buyInsurance } from '../services/streak.service';
 
 /**
@@ -69,8 +70,7 @@ export function formatParlayResponse(parlay: any, includeSelections: boolean = t
  */
 export async function addInsuranceToParlay(
   prisma: PrismaClient,
-  parlay: any,
-  getInsuranceCost: (parlayValue: number, currentStreak: number) => number
+  parlay: any
 ): Promise<void> {
   if (parlay.betCount < 4) {
     const error: any = new Error('Insurance only available for 4-5 pick parlays');
@@ -79,5 +79,5 @@ export async function addInsuranceToParlay(
     throw error;
   }
 
-  await buyInsurance(prisma, parlay.id, parlay.userId, getInsuranceCost);
+  await buyInsurance(prisma, parlay.id, parlay.userId, (_value, streak) => calculateInsuranceCost(parlay.betCount, streak));
 }

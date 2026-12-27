@@ -197,7 +197,7 @@ model UserBetSelection {
   @@index([userId, status])
   @@index([betId])
   @@index([parlayId])
-  @@index([userId, betId, selectedSide]) // Allow same bet+side multiple times (for different parlays)
+  @@index([userId, betId, selectedSide]) // The same bet is allowed in different parlays; once per parlay and once as a single, see migration one_pick_per_question
   @@map("user_bet_selections")
 }
 

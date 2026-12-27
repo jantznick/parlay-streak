@@ -37,7 +37,7 @@ async function addBet(config: any, picks: Array<[side: string, parlayId?: string
     data: {
       betType: config.type, displayText: 'test', config, needsAdminResolution: true, adminResolutionNotes: 'unclear',
       game: { create: { ...game, status: 'completed', endTime: end } },
-      selections: { create: picks.map(([selectedSide, parlayId]) => ({ userId: user.id, selectedSide, parlayId })) },
+      selections: { create: picks.map(([selectedSide, parlayId]) => ({ userId: user.id, selectedSide, parlayId, status: 'locked' })) },
     },
     include: { game: true },
   });

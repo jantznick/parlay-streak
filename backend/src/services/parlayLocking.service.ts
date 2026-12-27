@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { turnIntoSingle } from './picks.service';
 import { logger } from '../utils/logger';
 
 const prisma = new PrismaClient();
@@ -44,7 +45,11 @@ export class ParlayLockingService {
           return game.status !== 'scheduled' || game.startTime < now;
         });
 
-        if (anyGameStarted) {
+        if (anyGameStarted && parlay.selections.length === 1) {
+          // Never got a second pick: it counts as the single pick it is
+          await prisma.$transaction((tx) => turnIntoSingle(tx, parlay.id));
+          logger.info('Parlay with one pick made a single pick', { parlayId: parlay.id, userId: parlay.userId });
+        } else if (anyGameStarted) {
           await this.lockParlay(parlay.id);
           logger.info('Parlay auto-locked', {
             parlayId: parlay.id,

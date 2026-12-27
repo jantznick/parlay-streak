@@ -4,6 +4,7 @@ import { logger } from '../utils/logger';
 import { requireFeature } from '../middleware/featureFlags';
 import { requireAuth } from '../middleware/auth';
 import { hasGameStarted } from '../utils/parlayValidation';
+import { saveSinglePick } from '../services/picks.service';
 import { getSampleGames } from '../services/dailyBets/samples.service';
 import { parseDateAndTimezone, getLocalDateString, getUTCDateRange } from '../utils/dateUtils';
 
@@ -259,24 +260,7 @@ router.post('/:betId/select', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), a
     }
 
     // Create UserBetSelection
-    const selection = await prisma.userBetSelection.create({
-      data: {
-        userId,
-        betId,
-        selectedSide,
-        parlayId: null, // Single bet, not in a parlay
-        status: 'selected'
-      },
-      include: {
-        bet: {
-          select: {
-            id: true,
-            displayText: true,
-            betType: true
-          }
-        }
-      }
-    });
+    const selection = await saveSinglePick(prisma, userId, betId, selectedSide);
 
     logger.info('User bet selection created', {
       userId,
@@ -298,6 +282,9 @@ router.post('/:betId/select', requireAuth, requireFeature('PUBLIC_BETS_VIEW'), a
       }
     });
   } catch (error: any) {
+    if (error.status) {
+      return res.status(error.status).json({ success: false, error: { message: error.message, code: error.code } });
+    }
     logger.error('Error creating bet selection', { error, betId: req.params.betId });
     res.status(500).json({
       success: false,
@@ -527,6 +514,13 @@ router.delete('/selections/:selectionId', requireAuth, requireFeature('PUBLIC_BE
       return res.status(403).json({
         success: false,
         error: { message: 'Not authorized to delete this selection', code: 'FORBIDDEN' }
+      });
+    }
+
+    if (selection.parlayId) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'This pick is in a parlay. Remove it there.', code: 'IN_PARLAY' }
       });
     }
 
