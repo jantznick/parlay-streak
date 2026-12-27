@@ -9,6 +9,7 @@ import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { BetListItem } from '../../components/admin/BetListItem';
 import { GameCard } from '../../components/admin/GameCard';
 import { GameFilters } from '../../components/admin/GameFilters';
+import { DailyBetsPanel } from '../../components/admin/DailyBetsPanel';
 import { BetsNeedingReview } from '../../components/admin/BetsNeedingReview';
 import { SettleByHandModal } from '../../components/admin/SettleByHandModal';
 import type { Bet, Game, ReviewBet, SportConfig } from '../../interfaces';
@@ -415,6 +416,8 @@ export function BetManagement() {
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8">
+        <DailyBetsPanel selectedDate={selectedDate} onSelectDate={setSelectedDate} onChanged={() => fetchGames()} />
+
         {/* Date Selector, Sport/League Selectors & Fetch Button */}
         <GameFilters
           selectedDate={selectedDate}
@@ -519,7 +522,11 @@ export function BetManagement() {
       <ConfirmModal
         isOpen={!!deletingBet}
         title="Delete Bet"
-        message="Are you sure you want to delete this bet?"
+        message={
+          deletingBet?.bet.source === 'auto'
+            ? 'Delete this bet? The app will not make it again. Picks players made on it are deleted too.'
+            : 'Are you sure you want to delete this bet? Picks players made on it are deleted too.'
+        }
         confirmText="Delete"
         cancelText="Cancel"
         variant="danger"

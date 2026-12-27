@@ -64,7 +64,12 @@ export function BetListItem({
           </div>
           <div className="text-xs text-slate-500">
             {bet.betType}
+            {bet.source === 'auto' && ' · Made by the app'}
           </div>
+          {bet.hint && <div className="text-xs text-slate-400 mt-1">{bet.hint}</div>}
+          {bet.outcome === 'pending' && bet.closedReason && (
+            <div className="text-xs text-yellow-400 mt-1">No new picks: {bet.closedReason}</div>
+          )}
           {bet.outcome === 'pending' && bet.needsAdminResolution && (
             <div className="text-xs text-yellow-400 mt-1">
               Not settled: {bet.adminResolutionNotes}

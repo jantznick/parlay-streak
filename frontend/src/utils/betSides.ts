@@ -50,8 +50,10 @@ export function getBetSideLabels(bet: Bet, game: Pick<Game, 'homeTeam' | 'awayTe
       const spreadDir = compConfig.spread.direction;
       if (spreadDir === '+') {
         name1 = `${name1} +${spreadValue}`;
+        name2 = `${name2} -${spreadValue}`;
       } else {
         name1 = `${name1} -${spreadValue}`;
+        name2 = `${name2} +${spreadValue}`;
       }
     }
     

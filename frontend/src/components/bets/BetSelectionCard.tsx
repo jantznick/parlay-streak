@@ -5,6 +5,7 @@ export function BetSelectionCard({ side, label, isSelected, disabled, onClick }:
     <button
       onClick={onClick}
       disabled={disabled}
+      aria-pressed={isSelected}
       className={`
         w-full px-4 py-3 rounded-lg border-2 transition-all
         ${isSelected

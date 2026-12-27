@@ -25,6 +25,7 @@ export const FeatureFlags = {
 
   // Background work
   AUTO_SETTLE: process.env.FEATURE_AUTO_SETTLE !== 'false', // Default: enabled
+  DAILY_BETS: process.env.FEATURE_DAILY_BETS !== 'false', // Default: enabled
 };
 
 /**

@@ -62,6 +62,16 @@ export function getTeamName(participant: any, game: Game): string {
   return participant?.subject_name || 'Unknown';
 }
 
+/** "Celtics" for the Boston Celtics, "Jackson" for Jaren Jackson Jr. */
+const lastName = (name: string): string => name.replace(/ (Jr\.?|Sr\.?|I{2,3}|IV|V)$/, '').split(' ').pop() || name;
+
+/** What a line counts, when it is not simply points: " rebounds", " points in Q1" */
+function statLabel(participant: any): string {
+  const period = participant?.time_period && participant.time_period !== 'FULL_GAME' ? ` in ${participant.time_period}` : '';
+  const metric = participant?.metric === 'three_pointers_made' ? 'threes' : participant?.metric?.replace(/_/g, ' ');
+  return metric ? ` ${metric}${period}` : period;
+}
+
 /** The game's final score only tells the result of full-game team points, not of a quarter or another statistic */
 const isFinalScore = (participant: any): boolean =>
   participant?.subject_type === 'TEAM' && participant.metric === 'points' && participant.time_period === 'FULL_GAME';
@@ -140,15 +150,29 @@ export function formatDateWithTime(dateString: string): string {
   });
 }
 
+/** Today, Tomorrow, or the name of the day (for the coming week) */
+export function formatRelativeDay(dateString: string): string {
+  const date = new Date(dateString);
+  const dayStart = (time: Date) => new Date(time.getFullYear(), time.getMonth(), time.getDate()).getTime();
+  const days = Math.round((dayStart(date) - dayStart(new Date())) / (24 * 60 * 60 * 1000));
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Tomorrow';
+  return date.toLocaleDateString('en-US', { weekday: 'long' });
+}
+
 /**
  * Gets today's date in YYYY-MM-DD format (local timezone, not UTC)
  * Used for date inputs and date comparisons
  */
 export function getTodayDateString(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
+  return toDateString(new Date());
+}
+
+/** A time's local day as YYYY-MM-DD */
+export function toDateString(time: Date): string {
+  const year = time.getFullYear();
+  const month = String(time.getMonth() + 1).padStart(2, '0');
+  const day = String(time.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
 
@@ -184,8 +208,8 @@ export function formatSelectionText(
     let name2 = getTeamName(p2, game);
     
     // Use short names for display
-    const shortName1 = name1.split(' ').pop() || name1;
-    const shortName2 = name2.split(' ').pop() || name2;
+    const shortName1 = lastName(name1);
+    const shortName2 = lastName(name2);
     
     // Handle spread
     if (compConfig.spread) {
@@ -243,7 +267,7 @@ export function formatSelectionText(
     const threshold = config.threshold;
     const participant = config.participant;
     let name = getTeamName(participant, game);
-    const shortName = name.split(' ').pop() || name;
+    const shortName = lastName(name);
     
     // If resolved, show what actually happened
     if (outcome && outcome !== 'pending' && game.homeScore !== null && game.awayScore !== null && isFinalScore(participant)) {
@@ -252,7 +276,7 @@ export function formatSelectionText(
       return `${shortName} ${side} ${threshold} (${pScore})`;
     }
     
-    return side === 'over' ? `${shortName} over ${threshold}` : `${shortName} under ${threshold}`;
+    return `${shortName} ${side} ${threshold}${statLabel(participant)}`;
   } else if (betType === 'EVENT' && config) {
     const event = config.event || 'Event';
     return side === 'yes' ? `${event} ✓` : `${event} ✗`;

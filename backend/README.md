@@ -75,6 +75,42 @@ backend/
 ```
 
 
+## Daily bets
+
+While the server runs, it makes NBA bets for the coming 7 days by itself: at the first check after 6 AM and after 3 PM US Eastern, so injury news of the day counts before most games. Up to 6 bets per game, the main one first. The rules are in `src/services/dailyBets/betRules.ts`.
+
+| Bet | Line |
+|-----|------|
+| Who wins, or by how much | A plain winner when neither team looks better than 70 percent, otherwise a margin that makes it even |
+| A leading scorer's points | Even |
+| Who of two opponents scores more | The two closest averages |
+| Rebounds, assists or threes of one player | Even |
+| One team's points: game, 1st quarter or 1st half | Even |
+| Another scorer's points | Leans to "over" on purpose |
+
+- **Numbers:** each team's and player's last 10 games, from results of the last 25 days. A finished game is read once and kept in `recent_games` for 45 days. A team needs 5 games before it gets bets.
+- **Lines** end in .5, so they cannot be hit exactly. No side may look better than 70 percent. Only the last kind in the table is marked `level: 'easier'`.
+- **Checked** on 251 games from November 7 to December 25, 2026: the leaning side of the "even" bets won 50 percent of 1,246, that of the "easier" ones 64 percent of 244.
+- **Players** must be on the active roster with no injury listed ("day-to-day" counts as injured), average 22 minutes, and have played in one of the team's last two games. A player is in one bet per game at most.
+- **A picked bet never changes.** If its player is ruled out or the game is called off, it takes no new picks (`closed_reason`) and settling voids it as usual. An unpicked bet is replaced under a new id when its line changes, so nobody picks a line they did not see.
+- **An admin's word is final.** An edited bet is left alone, a deleted one is not made again, and one added by hand is not doubled. The admin page shows the week and has "Make bets now".
+- **Errors:** if a roster cannot be read, that game keeps the bets it has. If a day's schedule cannot be read, the run is tried again after 15 minutes. Problems are listed on the admin page.
+
+Turn it off with `FEATURE_DAILY_BETS=false`; bets already made stay. `npm run make-daily-bets` runs it once without the server. `npm run check-daily-bets` replays the rules on the saved results and prints how often the leaning side won.
+
+`GET /api/bets/samples` gives the home page up to 4 of these bets, for the next day that has open ones.
+
+## Sports data
+
+Schedules, scores and rosters come from one replaceable part, `src/services/sportsData`. Today that is ESPN, whose terms allow personal use only: fine for building and testing at home, not for a business. To change it, write a class with the methods of `SportsDataSource`, add it to `index.ts` and set `SPORTS_DATA_SOURCE`. Two things to know:
+
+- `getGameData`, which settling reads, still has ESPN's shape. A new source has to translate into it, or `autoSettleRules.ts` and `shared/config/sports` change with it.
+- Team and player ids differ between sources, so let open bets settle first, then empty `recent_games` and `daily_bets_runs`.
+
+## Bots
+
+`PUT /api/admin/players/:username/bot` with `{"isBot": true}` marks a house player. Every leaderboard then shows "Bot" next to the name and says that these are computer players. There are none yet.
+
 ## Automatic settling
 
 While the server runs, it checks started NBA games every 5 minutes and settles comparison and over/under bets by itself: teams or players, with or without a spread, for the full game, a quarter, a half or overtime. Results come from ESPN's free game summary, the same source as the admin Resolve button. Nothing is settled before the game is final, quarter bets included, because baskets are sometimes corrected later in the game.

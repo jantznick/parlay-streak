@@ -25,6 +25,7 @@ model User {
   totalPointsEarned  Int      @default(0) @map("total_points_earned")
   insuranceLocked    Boolean  @default(false) @map("insurance_locked")
   lastInsuredParlayId String? @map("last_insured_parlay_id") // Track which parlay locked insurance
+  isBot              Boolean  @default(false) @map("is_bot") // A house player; always shown as a bot
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
 
@@ -66,6 +67,7 @@ model Game {
   homeScore  Int?      @map("home_score")
   awayScore  Int?      @map("away_score")
   metadata   Json?     @db.JsonB // Additional game data
+  removedAutoBets String[] @default([]) @map("removed_auto_bets") // autoKeys an admin deleted; not made again
   createdAt  DateTime  @default(now()) @map("created_at")
   updatedAt  DateTime  @updatedAt @map("updated_at")
 
@@ -94,6 +96,11 @@ model Bet {
   needsAdminResolution    Boolean   @default(false) @map("needs_admin_resolution")
   adminResolutionNotes    String?   @map("admin_resolution_notes") @db.Text
   visibleFrom             DateTime? @map("visible_from")
+  source                  String    @default("admin") @db.VarChar(10) // 'admin', or 'auto' for the daily bets nobody has edited
+  autoKey                 String?   @map("auto_key") @db.VarChar(100) // What a daily bet is about, once per game; kept when an admin edits it
+  hint                    String?   @db.VarChar(255) // The recent numbers behind a daily bet
+  level                   String?   @db.VarChar(10) // 'even' or 'easier', from those numbers
+  closedReason            String?   @map("closed_reason") @db.VarChar(255) // Set: no new picks (player ruled out, game called off)
   metadata                Json?     @db.JsonB // Additional bet data
   createdAt               DateTime  @default(now()) @map("created_at")
   updatedAt               DateTime  @updatedAt @map("updated_at")
@@ -102,6 +109,7 @@ model Bet {
   game        Game        @relation(fields: [gameId], references: [id], onDelete: Cascade)
   selections  UserBetSelection[]
 
+  @@unique([gameId, autoKey])
   @@index([gameId])
   @@index([outcome])
   @@index([visibleFrom])
@@ -211,3 +219,25 @@ model AuthToken {
   @@map("auth_tokens")
 }
 
+// Finished games in our own shape (see services/sportsData), read once each and used to make the daily bets
+model RecentGame {
+  externalId String   @id @map("external_id") @db.VarChar(255)
+  startTime  DateTime @map("start_time")
+  data       Json     @db.JsonB
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([startTime])
+  @@map("recent_games")
+}
+
+// One row per time the daily bets were made
+model DailyBetsRun {
+  id         String    @id @default(uuid())
+  startedAt  DateTime  @default(now()) @map("started_at")
+  finishedAt DateTime? @map("finished_at")
+  ok         Boolean   @default(false)
+  summary    Json?     @db.JsonB
+
+  @@index([startedAt])
+  @@map("daily_bets_runs")
+}

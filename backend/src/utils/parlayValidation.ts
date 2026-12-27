@@ -125,6 +125,13 @@ export function validateNewBet(bet: any, selectedSide: string, validateSelectedS
     throw error;
   }
 
+  if (bet.closedReason) {
+    const error: any = new Error(`This bet takes no new picks. ${bet.closedReason}`);
+    error.status = 400;
+    error.code = 'BET_CLOSED';
+    throw error;
+  }
+
   validateGameNotStarted(bet.game, 'Cannot select bets for games that have already started');
 
   if (!validateSelectedSide(bet.betType, selectedSide)) {

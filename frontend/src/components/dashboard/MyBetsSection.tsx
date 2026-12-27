@@ -18,7 +18,7 @@ interface BetSelectionWithCreatedAt extends BetSelection {
 
 export function MyBetsSection() {
   const { activeParlay, setActiveParlay, isParlayBuilderOpen, setIsParlayBuilderOpen } = useParlay();
-  const { refreshTrigger, setSelectedDate: setContextSelectedDate } = useBets();
+  const { refreshTrigger, selectedDate: contextSelectedDate, setSelectedDate } = useBets();
   const [selections, setSelections] = useState<BetSelectionWithCreatedAt[]>([]);
   const [parlays, setParlays] = useState<Parlay[]>([]);
   const [loading, setLoading] = useState(true);
@@ -35,18 +35,12 @@ export function MyBetsSection() {
   const [resendingEmail, setResendingEmail] = useState(false);
   const [resendEmailSuccess, setResendEmailSuccess] = useState(false);
   
-  // Date navigation state - default to today
-  const [selectedDate, setSelectedDateState] = useState<string>(getTodayDateString());
-  
-  // Sync selected date with context so TodaysBetsSection can access it
-  const setSelectedDate = (date: string) => {
-    setSelectedDateState(date);
-    setContextSelectedDate(date);
-  };
+  // The day shown, shared with TodaysBetsSection - default to today
+  const selectedDate = contextSelectedDate ?? getTodayDateString();
   
   // Initialize context on mount
   useEffect(() => {
-    setContextSelectedDate(selectedDate);
+    setSelectedDate(getTodayDateString());
   }, []);
   
 
