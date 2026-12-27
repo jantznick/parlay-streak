@@ -5,38 +5,13 @@ import { api } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { calculateInsuranceCost } from '@shared/utils/parlay';
 import { ConfirmModal } from '../common/ConfirmModal';
-import type { BetConfig } from '@shared/types/bets';
-import type { Parlay, ParlaySelection } from '../../interfaces';
+import { getBetSideLabels } from '../../utils/betSides';
+import type { ParlaySelection } from '../../interfaces';
 
-/**
- * Get display label for a selected side
- */
-function getSideDisplayLabel(selection: ParlaySelection): string {
-  const { bet, selectedSide } = selection;
-  const config = bet.config;
-
-  if (bet.betType === 'COMPARISON') {
-    const compConfig = config as any;
-    const participant = selectedSide === 'participant_1' ? compConfig.participant_1 : compConfig.participant_2;
-    let name = participant?.subject_name || 'Participant';
-    
-    // Handle spread
-    if (compConfig.spread && selectedSide === 'participant_1') {
-      const spreadValue = compConfig.spread.value;
-      const spreadDir = compConfig.spread.direction;
-      name = spreadDir === '+' ? `${name} +${spreadValue}` : `${name} -${spreadValue}`;
-    }
-    
-    return name;
-  } else if (bet.betType === 'THRESHOLD') {
-    const threshConfig = config as any;
-    const threshold = threshConfig.threshold || 0;
-    return selectedSide === 'over' ? `OVER ${threshold}` : `UNDER ${threshold}`;
-  } else if (bet.betType === 'EVENT') {
-    return selectedSide === 'yes' ? 'YES' : 'NO';
-  }
-  
-  return selectedSide;
+/** What was picked: "Boston Celtics -6.5" */
+function getSideDisplayLabel({ bet, game, selectedSide }: ParlaySelection): string {
+  const { side1, side2 } = getBetSideLabels(bet, game);
+  return selectedSide === side1.value ? side1.label : side2.label;
 }
 
 export function ParlayBuilder() {
@@ -47,6 +22,12 @@ export function ParlayBuilder() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  /** On a phone the builder is a bar at the bottom that opens over the page */
+  const [expanded, setExpanded] = useState(false);
+  const parlayId = activeParlay?.id;
+
+  // Every parlay starts as the bar, so the picks stay in reach
+  useEffect(() => setExpanded(false), [parlayId]);
 
   // Close builder if parlay is deleted or becomes invalid
   useEffect(() => {
@@ -80,7 +61,7 @@ export function ParlayBuilder() {
           } else if (data.parlay) {
             setActiveParlay(data.parlay);
             await refreshActiveParlay();
-            // Don't refresh - overlay will update automatically via activeParlay state
+            triggerRefresh();
           }
         }
       } else {
@@ -204,24 +185,36 @@ export function ParlayBuilder() {
   const isLocked = activeParlay.lockedAt !== null && activeParlay.lockedAt !== undefined;
 
   return (
-    <div className={`fixed right-4 top-4 bottom-4 w-80 bg-slate-900 border border-slate-800 rounded-lg shadow-xl z-50 flex flex-col transition-all duration-300 ease-in-out ${
+    <>
+    <div className={`fixed inset-x-0 bottom-0 max-h-[85vh] rounded-t-lg lg:left-auto lg:right-4 lg:top-4 lg:bottom-4 lg:w-80 lg:max-h-none lg:rounded-lg bg-slate-900 border border-slate-800 shadow-xl z-40 flex flex-col transition-all duration-300 ease-in-out ${
       isParlayBuilderOpen
         ? 'opacity-100 translate-x-0'
-        : 'opacity-0 translate-x-full pointer-events-none'
+        : 'opacity-0 translate-y-full lg:translate-y-0 lg:translate-x-full pointer-events-none'
     }`}>
       {/* Header */}
-      <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
-        <h3 className="text-lg font-bold text-white">Parlay Builder</h3>
+      <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-3">
+        <button
+          onClick={() => setExpanded(!expanded)}
+          aria-expanded={expanded}
+          className="lg:hidden flex-1 min-w-0 -my-3 py-3 flex items-center gap-3 text-left"
+        >
+          <span className="text-lg font-bold text-white">Parlay Builder</span>
+          <span className="text-sm text-slate-400 whitespace-nowrap">{activeParlay.betCount}/5</span>
+          <span className="text-sm font-bold text-orange-400">{activeParlay.parlayValue > 0 && `+${activeParlay.parlayValue}`}</span>
+          <span className="ml-auto text-sm text-slate-300 whitespace-nowrap">{expanded ? 'Hide ▼' : 'Show ▲'}</span>
+        </button>
+        <h3 className="hidden lg:block text-lg font-bold text-white">Parlay Builder</h3>
         <button
           onClick={handleClose}
-          className="text-slate-400 hover:text-white transition"
+          aria-label="Close"
+          className="-my-3 -mr-4 px-4 py-3 text-slate-400 hover:text-white transition"
         >
           ✕
         </button>
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      <div className={`${expanded ? '' : 'hidden'} lg:block flex-1 overflow-y-auto overscroll-contain p-4 space-y-4`}>
         {/* Warning for 1-bet parlay */}
         {activeParlay.betCount === 1 && (
           <div className="bg-yellow-900/30 border border-yellow-800 rounded-lg p-3">
@@ -280,7 +273,7 @@ export function ParlayBuilder() {
                         <div className="text-xs text-slate-400 mb-1">
                           {selection.game.homeTeam} vs {selection.game.awayTeam}
                         </div>
-                        <div className="text-sm text-white font-medium truncate">
+                        <div className="text-sm text-white font-medium">
                           {selection.bet.displayText}
                         </div>
                         <div className="text-xs text-orange-400 mt-1">
@@ -291,7 +284,8 @@ export function ParlayBuilder() {
                         <button
                           onClick={() => handleRemoveSelection(selection.id)}
                           disabled={loading}
-                          className="text-red-400 hover:text-red-300 text-sm font-bold"
+                          aria-label="Remove"
+                          className="-m-3 p-3 text-red-400 hover:text-red-300 text-lg lg:text-sm font-bold"
                         >
                           ×
                         </button>
@@ -364,7 +358,7 @@ export function ParlayBuilder() {
       </div>
 
       {/* Footer Actions */}
-      <div className="px-4 py-3 border-t border-slate-800 space-y-2">
+      <div className={`${expanded ? '' : 'hidden'} lg:block px-4 py-3 border-t border-slate-800 space-y-2`}>
         {!isLocked && (
           <>
             <button
@@ -390,6 +384,7 @@ export function ParlayBuilder() {
           </>
         )}
       </div>
+    </div>
 
       {/* Delete Confirmation Modal */}
       <ConfirmModal
@@ -402,7 +397,7 @@ export function ParlayBuilder() {
         onConfirm={performDeleteParlay}
         onCancel={() => setConfirmDelete(false)}
       />
-    </div>
+    </>
   );
 }
 

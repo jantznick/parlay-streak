@@ -13,7 +13,7 @@ export function BetSelectionCard({ side, label, isSelected, disabled, onClick }:
           : 'border-slate-700 bg-slate-800 hover:border-slate-600 hover:bg-slate-750'
         }
         ${disabled
-          ? 'opacity-50 cursor-not-allowed'
+          ? `${isSelected ? '' : 'opacity-50'} cursor-not-allowed`
           : 'cursor-pointer'
         }
       `}

@@ -40,6 +40,8 @@ services:
         value: https://api.parlaystreak.com
       - key: VITE_SITE_URL
         value: https://parlaystreak.com
+      - key: VITE_ANALYTICS_URL
+        value: https://scripts.simpleanalyticscdn.com/latest.js
       # Note: NODE_ENV should NOT be set to production for frontend builds
       # as it causes npm to skip devDependencies needed for the build
 
@@ -56,6 +58,8 @@ services:
         value: https://app.parlaystreak.com
       - key: VITE_CONTACT_DOMAIN
         value: parlaystreak.com
+      - key: VITE_ANALYTICS_URL
+        value: https://scripts.simpleanalyticscdn.com/latest.js
 
 databases:
   - name: parlay-streak-db

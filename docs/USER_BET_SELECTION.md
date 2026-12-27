@@ -99,6 +99,7 @@ model UserBetSelection {
 1. Users can select the same bet multiple times with different sides (e.g., Lakers in one parlay, Warriors in another)
 2. Users can select the same bet+side multiple times (for different parlays)
    - Within one parlay, and as a single bet, a bet can be picked only once. The database refuses a second one.
+   - Saving the same parlay more than once, even an exact copy, is allowed on purpose (Nick, 2026-12-27).
 3. `selectedSide` is always required (no nullable) - every bet type has two sides
 4. Single bets are NOT parlays - they're just selections with status='selected' or 'locked'
 

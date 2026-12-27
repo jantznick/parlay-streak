@@ -630,6 +630,14 @@
                 </p>
             </div>
 
+            <!-- Error State -->
+            <div id="bets-error" class="bg-slate-900 rounded-lg p-8 text-center hidden">
+                <p class="text-slate-300 mb-2">Today's picks could not be loaded</p>
+                <p class="text-slate-500 text-sm">
+                    Please try again in a moment
+                </p>
+            </div>
+
             <!-- Bets Container -->
             <div id="bets-container" class="space-y-6 hidden"></div>
         </div>
@@ -783,6 +791,7 @@
 
             try {
                 const response = await fetch(`%VITE_API_URL%/api/bets/samples`);
+                if (!response.ok) throw new Error(`Status ${response.status}`);
                 const data = await response.json();
 
                 loadingEl.classList.add('hidden');
@@ -869,7 +878,7 @@
             } catch (error) {
                 console.error('Error fetching bets:', error);
                 loadingEl.classList.add('hidden');
-                emptyEl.classList.remove('hidden');
+                document.getElementById('bets-error').classList.remove('hidden');
             }
         }
 

@@ -47,6 +47,7 @@ export interface ParlayCardProps {
   formatSelectionText: (side: string, betType: string, config: any, game: any, outcome?: string) => string;
   formatTime: (dateString: string) => string;
   getSportEmoji: (sport: string) => string;
+  inBuilder: boolean;
   onOpenParlay: (parlay: Parlay) => void;
 }
 
@@ -83,6 +84,8 @@ export interface SingleBetCardProps {
   canModify: boolean;
   startingParlayId: string | null;
   deletingId: string | null;
+  /** A parlay with room is being built, so the pick can go straight in */
+  canAddToParlay: boolean;
   onStartParlay: (selectionId: string, betId: string, selectedSide: string) => void;
   onDelete: (selectionId: string) => void;
 }
@@ -98,7 +101,6 @@ export interface BetSelectionCardProps {
 export interface BetSelectionGroupProps {
   bet: Bet;
   game: Game;
-  onSelectionSaved?: () => void;
 }
 
 export interface AvailableBetsSectionProps {

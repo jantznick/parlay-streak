@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Builds the website: copies public/ to OUT and fills in the addresses.
-//   VITE_API_URL=... VITE_APP_URL=... VITE_CONTACT_DOMAIN=... node scripts/build-site.mjs OUT
+//   VITE_API_URL=... VITE_APP_URL=... VITE_CONTACT_DOMAIN=... [VITE_ANALYTICS_URL=...] node scripts/build-site.mjs OUT
 // A page writes %VITE_APP_URL% where an address belongs. A missing variable stops the build.
 import { cpSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -14,6 +14,7 @@ const missing = new Set();
 const fill = (text) =>
   text.replace(/%(VITE_[A-Z_]+)%/g, (whole, name) => {
     const value = process.env[name];
+    if (!value && name === 'VITE_ANALYTICS_URL') return ''; // Optional: no visitor counts without it
     if (!value) missing.add(name);
     return value ? value.replace(/\/+$/, '') : whole;
   });

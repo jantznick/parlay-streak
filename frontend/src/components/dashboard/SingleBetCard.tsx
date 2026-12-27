@@ -10,6 +10,7 @@ export function SingleBetCard({
   canModify,
   startingParlayId,
   deletingId,
+  canAddToParlay,
   onStartParlay,
   onDelete
 }: SingleBetCardProps) {
@@ -34,11 +35,11 @@ export function SingleBetCard({
           </div>
         </>
       )}
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2">
         <span className="text-lg flex-shrink-0">{getSportEmoji(selection.bet.game.sport)}</span>
         <span className="text-xs text-slate-400 flex-shrink-0">{formatTime(selection.bet.game.startTime)}</span>
         <div className="flex-1 min-w-0">
-          <div className="text-sm text-white font-medium truncate">
+          <div className="text-sm text-white font-medium sm:truncate">
             {formatSelectionText(selection.selectedSide, selection.bet.betType, selection.bet.config, selection.bet.game, selection.outcome || selection.bet.outcome)}
           </div>
           {selection.bet.game.status === 'completed' && selection.bet.game.homeScore !== null && selection.bet.game.awayScore !== null && (
@@ -47,8 +48,8 @@ export function SingleBetCard({
             </div>
           )}
         </div>
-        {selection.status === 'locked' && (
-          <span className="px-1.5 py-0.5 rounded text-xs font-medium flex-shrink-0 bg-yellow-900/30 text-yellow-400 border border-yellow-600/30">
+        {!canModify && (!selection.outcome || selection.outcome === 'pending') && (
+          <span className="px-1.5 py-0.5 rounded text-xs font-medium flex-shrink-0 bg-yellow-900/30 text-yellow-400 border border-yellow-600/30" title="The game has started">
             🔒
           </span>
         )}
@@ -62,18 +63,19 @@ export function SingleBetCard({
           </span>
         )}
         {canModify && (
-          <div className="flex gap-1.5 flex-shrink-0">
+          <div className="flex gap-1.5 flex-shrink-0 w-full sm:w-auto">
             <button
               onClick={() => onStartParlay(selection.id, selection.bet.id, selection.selectedSide)}
               disabled={startingParlayId === selection.id}
-              className="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex-1 sm:flex-none px-3 py-2 sm:px-2 sm:py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {startingParlayId === selection.id ? '...' : 'Make Parlay'}
+              {startingParlayId === selection.id ? '...' : canAddToParlay ? 'Add to Parlay' : 'Make Parlay'}
             </button>
             <button
               onClick={() => onDelete(selection.id)}
               disabled={deletingId === selection.id}
-              className="px-2 py-1 bg-red-900/30 text-red-400 rounded hover:bg-red-900/50 text-xs font-medium border border-red-800/50 disabled:opacity-50 disabled:cursor-not-allowed"
+              aria-label="Remove"
+              className="px-4 py-2 sm:px-2 sm:py-1 bg-red-900/30 text-red-400 rounded hover:bg-red-900/50 text-xs font-medium border border-red-800/50 disabled:opacity-50 disabled:cursor-not-allowed"
               title="Remove"
             >
               {deletingId === selection.id ? '...' : '×'}
