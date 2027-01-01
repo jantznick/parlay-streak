@@ -51,6 +51,7 @@ beforeEach(async () => {
   for (let i = 0; i < 5; i++) {
     bets.push((await prisma.bet.create({ data: { gameId: game.id, betType: 'THRESHOLD', displayText: `Q${i}`, config: {} } })).id);
   }
+  (await import('../src/middleware/authLimits')).clearCounts();
   player = new Player();
   await player.call('POST', '/api/auth/register', { username: 'tester', email: 'tester@example.com', password: PASSWORD });
   await prisma.user.updateMany({ data: { emailVerified: true } });

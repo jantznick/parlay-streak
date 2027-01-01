@@ -2,6 +2,7 @@ import { Router } from 'express';
 import * as authController from '../controllers/auth.controller';
 import { requireAuth, requireAuthOnly } from '../middleware/auth';
 import { requireFeature } from '../middleware/featureFlags';
+import { limitMails, limitNewEmail, limitPasswordChange, limitResend, limitSignIn } from '../middleware/authLimits';
 
 const router = Router();
 
@@ -34,7 +35,7 @@ const router = Router();
  *       400:
  *         description: Validation error
  */
-router.post('/register', requireFeature('AUTH_REGISTRATION'), authController.register);
+router.post('/register', requireFeature('AUTH_REGISTRATION'), limitMails, authController.register);
 
 /**
  * @swagger
@@ -62,7 +63,7 @@ router.post('/register', requireFeature('AUTH_REGISTRATION'), authController.reg
  *       401:
  *         description: Invalid credentials
  */
-router.post('/login', requireFeature('AUTH_LOGIN'), authController.login);
+router.post('/login', requireFeature('AUTH_LOGIN'), limitSignIn, authController.login);
 
 /**
  * Dev-only admin login (no password)
@@ -125,7 +126,7 @@ router.get('/me', requireAuthOnly, authController.getCurrentUser);
  *       400:
  *         description: Invalid email
  */
-router.post('/magic-link/request', requireFeature('AUTH_MAGIC_LINKS'), authController.requestMagicLink);
+router.post('/magic-link/request', requireFeature('AUTH_MAGIC_LINKS'), limitMails, authController.requestMagicLink);
 
 /**
  * @swagger
@@ -163,7 +164,7 @@ router.get('/magic-link/verify', requireFeature('AUTH_MAGIC_LINKS'), authControl
  *       400:
  *         description: Email already verified or rate limited
  */
-router.post('/verify-email/resend', requireAuthOnly, authController.resendVerificationEmail);
+router.post('/verify-email/resend', requireAuthOnly, limitResend, authController.resendVerificationEmail);
 
 /**
  * @swagger
@@ -206,7 +207,7 @@ router.get('/verify-email', authController.verifyEmail);
  *       200:
  *         description: Password reset email sent (if account exists)
  */
-router.post('/forgot-password', authController.forgotPassword);
+router.post('/forgot-password', limitMails, authController.forgotPassword);
 
 /**
  * @swagger
@@ -295,7 +296,7 @@ router.patch('/profile/username', requireAuth, authController.updateUsername);
  *       401:
  *         description: Not authenticated
  */
-router.patch('/profile/email', requireAuth, authController.updateEmail);
+router.patch('/profile/email', requireAuth, limitNewEmail, authController.updateEmail);
 
 /**
  * @swagger
@@ -330,7 +331,7 @@ router.patch('/profile/email', requireAuth, authController.updateEmail);
  *       401:
  *         description: Not authenticated
  */
-router.patch('/profile/password', requireAuth, authController.updatePassword);
+router.patch('/profile/password', requireAuth, limitPasswordChange, authController.updatePassword);
 
 /**
  * @swagger
