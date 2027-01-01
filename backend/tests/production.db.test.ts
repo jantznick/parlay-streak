@@ -1,4 +1,4 @@
-/** The app set up as in production, in a real, throwaway Postgres: sign-in limits. Skipped without TEST_DATABASE_URL. */
+/** The app set up as in production, in a real, throwaway Postgres: sign-in limits, no test sign-in. Skipped without TEST_DATABASE_URL. */
 import test, { after, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'net';
@@ -107,4 +107,27 @@ test('signed in: the old password cannot be guessed, and mails are limited', opt
   await prisma.user.updateMany({ data: { emailVerified: false } });
   for (let i = 0; i < 5; i++) assert.equal((await post('/verify-email/resend', {}, '10.0.5.1', { cookie })).status, 200);
   assert.equal((await post('/verify-email/resend', {}, '10.0.5.1', { cookie })).status, 429);
+});
+
+test('the admin test sign-in is off, also when NODE_ENV is missing or misspelled', options, async () => {
+  const count = () => Promise.all([prisma.user.count(), prisma.session.count()]);
+  const tryIt = async (path: string, from: string) => {
+    const answer = await post(path, { email: 'boss@example.com', NODE_ENV: 'development' }, from);
+    return [answer.status, answer.cookie];
+  };
+  try {
+    for (const setting of ['production', undefined, '', 'Production', 'Development', 'staging', 'test']) {
+      if (setting === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = setting;
+      assert.deepEqual(await tryIt('/dev-login-admin', '10.0.6.1'), [403, undefined], String(setting));
+      assert.deepEqual(await count(), [0, 0]); // no admin made either
+    }
+    process.env.NODE_ENV = 'production';
+    await addUser('boss'); // an admin who is already there cannot be entered either
+    assert.deepEqual(await tryIt('/dev-login-admin', '10.0.6.1'), [403, undefined]);
+    assert.deepEqual(await tryIt('/dev-login-admin/', '10.0.6.1'), [403, undefined]);
+    assert.deepEqual(await count(), [1, 0]);
+  } finally {
+    process.env.NODE_ENV = 'production';
+  }
 });
