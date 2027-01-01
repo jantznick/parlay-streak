@@ -155,7 +155,7 @@ The email module is ready for production:
 - Expires in 15 minutes
 
 **Fallback:**
-If `RESEND_API_KEY` is not set or is placeholder value, falls back to dev mode even in production (with warning).
+If an email cannot be sent in production, or `RESEND_API_KEY` is missing, the log says so without the address or the link. Nothing falls back to dev mode there.
 
 ---
 
