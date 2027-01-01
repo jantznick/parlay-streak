@@ -82,7 +82,7 @@ export const requireAuth = async (req: Request, res: Response, next: NextFunctio
     });
 
     if (!user) {
-      throw new AuthenticationError('User not found');
+      return next(new AuthenticationError('User not found')); // not thrown: nobody waits for this callback
     }
 
     if (!user.emailVerified) {

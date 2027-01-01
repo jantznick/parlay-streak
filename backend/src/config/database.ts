@@ -18,8 +18,8 @@ prisma.$connect()
     process.exit(1);
   });
 
-// Graceful shutdown
-process.on('beforeExit', async () => {
+// Graceful shutdown. Once: disconnecting is work too, so the event would come again, forever
+process.once('beforeExit', async () => {
   await prisma.$disconnect();
   logger.info('Database disconnected');
 });

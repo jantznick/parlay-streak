@@ -88,7 +88,7 @@ async function sendProductionEmail(email: string, magicLink: string): Promise<vo
       text: `Login to Parlay Streak\n\nClick the link below to login to your account:\n\n${magicLink}\n\nThis link expires in 15 minutes.\n\nIf you didn't request this, you can safely ignore this email.`,
     });
 
-    logger.info(`Magic link email sent to ${email} via Resend`);
+    logger.info(`Magic link email sent via Resend`);
   } catch (error: any) {
     logger.error('Failed to send magic link email via Resend', { 
       error: error.message,
@@ -180,7 +180,7 @@ async function sendProductionWelcomeEmail(email: string, username: string): Prom
       text: `Welcome to Parlay Streak!\n\nWelcome, ${username}!\n\nThank you for joining Parlay Streak! We're excited to have you on board.\n\nStart building your streak by creating parlays and competing with friends. The longer your streak, the more points you earn!\n\nGo to Dashboard: ${appUrl('/')}\n\nWhat's next?\n- Browse today's available picks\n- Create your first parlay\n- Build your streak and climb the leaderboard\n\nIf you have any questions, feel free to reach out to our support team.`,
     });
 
-    logger.info(`Welcome email sent to ${email} via Resend`);
+    logger.info(`Welcome email sent via Resend`);
   } catch (error: any) {
     logger.error('Failed to send welcome email via Resend', { 
       error: error.message,
@@ -273,7 +273,7 @@ async function sendProductionPasswordResetEmail(email: string, resetLink: string
       text: `Reset Your Password\n\nWe received a request to reset your password for your Parlay Streak account.\n\nClick the link below to reset your password:\n\n${resetLink}\n\nThis link expires in 1 hour.\n\nIf you didn't request a password reset, you can safely ignore this email. Your password will not be changed.`,
     });
 
-    logger.info(`Password reset email sent to ${email} via Resend`);
+    logger.info(`Password reset email sent via Resend`);
   } catch (error: any) {
     logger.error('Failed to send password reset email via Resend', { 
       error: error.message,
@@ -426,7 +426,7 @@ async function sendProductionVerificationEmail(email: string, verificationLink: 
       text: `Verify Your Email Address\n\nWelcome to Parlay Streak! Please verify your email address to complete your registration and start building your streak.\n\nClick the link below to verify your email address:\n\n${verificationLink}\n\nThis link expires in 24 hours.\n\nIf you didn't create an account with Parlay Streak, you can safely ignore this email. No account will be created.`,
     });
 
-    logger.info(`Verification email sent to ${email} via Resend`);
+    logger.info(`Verification email sent via Resend`);
   } catch (error: any) {
     logger.error('Failed to send verification email via Resend', { 
       error: error.message,
