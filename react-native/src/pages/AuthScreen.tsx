@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
+import { validateAge } from '@shared/validation/auth';
 
 type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
 
@@ -17,6 +18,7 @@ export function AuthScreen({ mode: propMode }: { mode?: AuthMode }) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [username, setUsername] = useState('');
+  const [age, setAge] = useState('');
   const [token, setToken] = useState('');
   const [loading, setLoading] = useState(false);
   const [sendingMagicLink, setSendingMagicLink] = useState(false);
@@ -48,11 +50,17 @@ export function AuthScreen({ mode: propMode }: { mode?: AuthMode }) {
       return;
     }
 
+    const ageError = isRegister ? validateAge(age) : null;
+    if (ageError) {
+      setFormError(ageError);
+      return;
+    }
+
     setSendingMagicLink(true);
     setSuccess('');
     setFormError('');
     try {
-      await api.requestMagicLink(email, isRegister ? username || undefined : undefined);
+      await api.requestMagicLink(email, isRegister ? { username: username || undefined, age: Number(age) } : undefined);
       setSuccess('✨ Check your email for a magic link!');
     } catch (error: any) {
       setFormError(error.message || 'Failed to send magic link.');
@@ -82,8 +90,13 @@ export function AuthScreen({ mode: propMode }: { mode?: AuthMode }) {
           setFormError('Passwords do not match.');
           return;
         }
+        const ageError = validateAge(age);
+        if (ageError) {
+          setFormError(ageError);
+          return;
+        }
         setLoading(true);
-        await register(username, email, password);
+        await register(username, email, password, Number(age));
       } else if (isForgot) {
         if (!email) {
           setFormError('Please enter your email.');
@@ -192,6 +205,20 @@ export function AuthScreen({ mode: propMode }: { mode?: AuthMode }) {
                   onChangeText={setUsername}
                   autoCapitalize="none"
                 />
+              </View>
+            )}
+
+            {isRegister && (
+              <View className="space-y-2">
+                <Text className="text-slate-700 dark:text-slate-200 text-xs font-medium">Your age</Text>
+                <TextInput
+                  className="bg-slate-100 dark:bg-[#141626] rounded-full px-5 py-3.5 text-base text-slate-900 dark:text-white shadow-sm dark:shadow-none"
+                  value={age}
+                  onChangeText={setAge}
+                  keyboardType="number-pad"
+                  maxLength={3}
+                />
+                <Text className="text-xs text-slate-500">We check it and don&apos;t save it</Text>
               </View>
             )}
 

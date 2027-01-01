@@ -2,7 +2,7 @@ import { useState, useEffect, FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
-import { validateUsername, validateEmail, validatePassword } from '@shared/validation/auth';
+import { validateAge, validateUsername, validateEmail, validatePassword } from '@shared/validation/auth';
 import { Footer } from '../components/layout/Footer';
 
 export function Register() {
@@ -10,6 +10,7 @@ export function Register() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [age, setAge] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
@@ -52,10 +53,16 @@ export function Register() {
       return;
     }
 
+    const ageError = validateAge(age);
+    if (ageError) {
+      setError(ageError);
+      return;
+    }
+
     setLoading(true);
 
     try {
-      await register(username, email, password);
+      await register(username, email, password, Number(age));
       navigate('/');
     } catch (err: any) {
       setError(err.message || 'Failed to register');
@@ -85,12 +92,18 @@ export function Register() {
       }
     }
 
+    const ageError = validateAge(age);
+    if (ageError) {
+      setError(ageError);
+      return;
+    }
+
     setError('');
     setSuccess('');
     setSendingMagicLink(true);
 
     try {
-      await api.requestMagicLink(email, username || undefined);
+      await api.requestMagicLink(email, { username: username || undefined, age: Number(age) });
       setSuccess('✨ Check your email for a magic link!');
     } catch (err: any) {
       setError(err.message || 'Failed to send magic link');
@@ -149,6 +162,26 @@ export function Register() {
               />
               <p className="mt-1 text-xs text-slate-500">
                 Alphanumeric only, 3-30 characters
+              </p>
+            </div>
+
+            {/* Age: above the email, because the magic link needs it too */}
+            <div>
+              <label htmlFor="age" className="block text-sm font-medium text-slate-300 mb-2">
+                Your age
+              </label>
+              <input
+                id="age"
+                type="text"
+                inputMode="numeric"
+                maxLength={3}
+                value={age}
+                onChange={(e) => setAge(e.target.value)}
+                required
+                className="w-full px-4 py-3 bg-slate-800 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-600 focus:border-transparent"
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                We check it and don't save it
               </p>
             </div>
 

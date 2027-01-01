@@ -18,6 +18,12 @@ export const AUTH_VALIDATION = {
     minLength: 6,
     maxLength: 128,
   },
+  age: {
+    min: 18,
+    max: 120,
+    missingMessage: 'Please enter your age',
+    tooYoungMessage: 'Parlay Streak is for people 18 and older. You can\'t make an account.',
+  },
 } as const;
 
 // Helper functions for validation
@@ -51,3 +57,11 @@ export const validatePassword = (password: string): string | null => {
   return null;
 };
 
+/** `age` as typed in the sign-up form */
+export const validateAge = (age: string): string | null => {
+  const years = /^\d{1,3}$/.test(age.trim()) ? Number(age) : NaN;
+  if (!(years >= 1 && years <= AUTH_VALIDATION.age.max)) {
+    return AUTH_VALIDATION.age.missingMessage;
+  }
+  return years < AUTH_VALIDATION.age.min ? AUTH_VALIDATION.age.tooYoungMessage : null;
+};

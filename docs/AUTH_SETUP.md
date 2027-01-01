@@ -310,7 +310,8 @@ curl -X POST http://localhost:3001/api/auth/register \
   -d '{
     "username": "testuser",
     "email": "test@example.com",
-    "password": "password123"
+    "password": "password123",
+    "age": 30
   }' \
   -c cookies.txt
 ```
