@@ -163,6 +163,12 @@ Streaks follow the order games ended, not the order results came in. Every resul
 
 A result belongs to the time its game ended. Ties share a rank, players with 0 are not listed, and 50 are shown. The rules are in `src/services/leaderboardRules.ts`.
 
+## Sign-in limits
+
+`src/middleware/authLimits.ts`. Per account: 5 wrong passwords in 15 minutes, 5 mails an hour, 10 mails a day. Per internet address: 20 wrong passwords in 15 minutes, 20 mail requests an hour. After that the answer is 429 with how long to wait. Right passwords do not count. The counts are in memory: a restart clears them, and more than one server would need a shared store.
+
+In production the address comes from the one proxy in front (`trust proxy` is 1 in `src/app.ts`). With more proxies, change that number, or everyone shares one count. Outside production the proxy is not trusted, so everyone behind it does share one.
+
 ## Tests
 
 ```bash
