@@ -1,6 +1,36 @@
 import { logger } from './logger';
 import { appUrl } from '../config/addresses';
 
+const isDevelopment = () => !process.env.NODE_ENV || process.env.NODE_ENV === 'development';
+
+/**
+ * Sends through Resend. If that is not possible, the log says which kind of email failed and the kind of error,
+ * never the address, the link or Resend's message (it can quote the address). Only in development is the email itself
+ * written to the log, by the callers below.
+ */
+async function sendWithResend(kind: string, message: { to: string; subject: string; html: string; text: string }): Promise<void> {
+  const key = process.env.RESEND_API_KEY;
+  if (!key || key === 're_your_api_key_here') {
+    logger.error(`${kind} email not sent: RESEND_API_KEY is not configured`);
+    return;
+  }
+  try {
+    const { Resend } = require('resend');
+    const from = process.env.RESEND_FROM_EMAIL || 'Parlay Streak <onboarding@resend.dev>';
+    // Resend returns most errors instead of throwing them
+    const { error } = await new Resend(key).emails.send({ from, ...message });
+    if (error) logger.error(`${kind} email not sent: Resend answered ${errorName(error)}`);
+    else logger.info(`${kind} email sent via Resend`);
+  } catch (error) {
+    logger.error(`${kind} email not sent: ${errorName(error)}`);
+  }
+}
+
+/** Only a plain error name, such as validation_error */
+function errorName(error: any): string {
+  return /^\w{1,60}$/.test(error?.name) ? error.name : 'an unknown error';
+}
+
 /**
  * Development Email Service
  * Bypasses actual email sending and logs to console for easy testing
@@ -37,20 +67,7 @@ function sendDevEmail(email: string, magicLink: string): void {
  * Production Email Service (Resend)
  */
 async function sendProductionEmail(email: string, magicLink: string): Promise<void> {
-  if (!process.env.RESEND_API_KEY || process.env.RESEND_API_KEY === 're_your_api_key_here') {
-    logger.warn('RESEND_API_KEY not configured. Falling back to dev mode.');
-    sendDevEmail(email, magicLink);
-    return;
-  }
-
-  try {
-    const { Resend } = require('resend');
-    const resend = new Resend(process.env.RESEND_API_KEY);
-
-    const fromEmail = process.env.RESEND_FROM_EMAIL || 'Parlay Streak <onboarding@resend.dev>';
-    
-    await resend.emails.send({
-      from: fromEmail,
+  await sendWithResend('Magic link', {
       to: email,
       subject: 'Login to Parlay Streak',
       html: `
@@ -86,18 +103,7 @@ async function sendProductionEmail(email: string, magicLink: string): Promise<vo
         </html>
       `,
       text: `Login to Parlay Streak\n\nClick the link below to login to your account:\n\n${magicLink}\n\nThis link expires in 15 minutes.\n\nIf you didn't request this, you can safely ignore this email.`,
-    });
-
-    logger.info(`Magic link email sent via Resend`);
-  } catch (error: any) {
-    logger.error('Failed to send magic link email via Resend', { 
-      error: error.message,
-      email 
-    });
-    // Fall back to dev mode if Resend fails
-    logger.warn('Falling back to dev mode email');
-    sendDevEmail(email, magicLink);
-  }
+  });
 }
 
 /**
@@ -123,20 +129,7 @@ function sendDevWelcomeEmail(email: string, username: string): void {
 }
 
 async function sendProductionWelcomeEmail(email: string, username: string): Promise<void> {
-  if (!process.env.RESEND_API_KEY || process.env.RESEND_API_KEY === 're_your_api_key_here') {
-    logger.warn('RESEND_API_KEY not configured. Falling back to dev mode.');
-    sendDevWelcomeEmail(email, username);
-    return;
-  }
-
-  try {
-    const { Resend } = require('resend');
-    const resend = new Resend(process.env.RESEND_API_KEY);
-
-    const fromEmail = process.env.RESEND_FROM_EMAIL || 'Parlay Streak <onboarding@resend.dev>';
-    
-    await resend.emails.send({
-      from: fromEmail,
+  await sendWithResend('Welcome', {
       to: email,
       subject: 'Welcome to Parlay Streak!',
       html: `
@@ -178,17 +171,7 @@ async function sendProductionWelcomeEmail(email: string, username: string): Prom
         </html>
       `,
       text: `Welcome to Parlay Streak!\n\nWelcome, ${username}!\n\nThank you for joining Parlay Streak! We're excited to have you on board.\n\nStart building your streak by creating parlays and competing with friends. The longer your streak, the more points you earn!\n\nGo to Dashboard: ${appUrl('/')}\n\nWhat's next?\n- Browse today's available picks\n- Create your first parlay\n- Build your streak and climb the leaderboard\n\nIf you have any questions, feel free to reach out to our support team.`,
-    });
-
-    logger.info(`Welcome email sent via Resend`);
-  } catch (error: any) {
-    logger.error('Failed to send welcome email via Resend', { 
-      error: error.message,
-      email 
-    });
-    logger.warn('Falling back to dev mode email');
-    sendDevWelcomeEmail(email, username);
-  }
+  });
 }
 
 /**
@@ -221,20 +204,7 @@ function sendDevPasswordResetEmail(email: string, resetLink: string): void {
 }
 
 async function sendProductionPasswordResetEmail(email: string, resetLink: string): Promise<void> {
-  if (!process.env.RESEND_API_KEY || process.env.RESEND_API_KEY === 're_your_api_key_here') {
-    logger.warn('RESEND_API_KEY not configured. Falling back to dev mode.');
-    sendDevPasswordResetEmail(email, resetLink);
-    return;
-  }
-
-  try {
-    const { Resend } = require('resend');
-    const resend = new Resend(process.env.RESEND_API_KEY);
-
-    const fromEmail = process.env.RESEND_FROM_EMAIL || 'Parlay Streak <onboarding@resend.dev>';
-    
-    await resend.emails.send({
-      from: fromEmail,
+  await sendWithResend('Password reset', {
       to: email,
       subject: 'Reset Your Password',
       html: `
@@ -271,75 +241,47 @@ async function sendProductionPasswordResetEmail(email: string, resetLink: string
         </html>
       `,
       text: `Reset Your Password\n\nWe received a request to reset your password for your Parlay Streak account.\n\nClick the link below to reset your password:\n\n${resetLink}\n\nThis link expires in 1 hour.\n\nIf you didn't request a password reset, you can safely ignore this email. Your password will not be changed.`,
-    });
-
-    logger.info(`Password reset email sent via Resend`);
-  } catch (error: any) {
-    logger.error('Failed to send password reset email via Resend', { 
-      error: error.message,
-      email 
-    });
-    logger.warn('Falling back to dev mode email');
-    sendDevPasswordResetEmail(email, resetLink);
-  }
+  });
 }
 
 /**
  * Send magic link email
- * Automatically uses dev mode if RESEND_API_KEY is not configured or NODE_ENV is development, production mode otherwise
+ * In development it is written to the log instead; anywhere else it goes through Resend and is never logged
  */
 export async function sendMagicLinkEmail(email: string, magicLink: string): Promise<void> {
-  // Use dev mode if NODE_ENV is development OR Resend is not configured
-  const isDevelopment = process.env.NODE_ENV === 'development' || !process.env.NODE_ENV;
-  const resendNotConfigured = !process.env.RESEND_API_KEY || process.env.RESEND_API_KEY === 're_your_api_key_here';
-  
-  if (isDevelopment || resendNotConfigured) {
-    // Use dev mode (console log) if in development or Resend not configured
+  if (isDevelopment()) {
     sendDevEmail(email, magicLink);
     // Simulate email sending delay
     await new Promise(resolve => setTimeout(resolve, 100));
   } else {
-    // Use Resend in production
     await sendProductionEmail(email, magicLink);
   }
 }
 
 /**
  * Send welcome/registration email
- * Automatically uses dev mode if RESEND_API_KEY is not configured or NODE_ENV is development, production mode otherwise
+ * In development it is written to the log instead; anywhere else it goes through Resend and is never logged
  */
 export async function sendWelcomeEmail(email: string, username: string): Promise<void> {
-  // Use dev mode if NODE_ENV is development OR Resend is not configured
-  const isDevelopment = process.env.NODE_ENV === 'development' || !process.env.NODE_ENV;
-  const resendNotConfigured = !process.env.RESEND_API_KEY || process.env.RESEND_API_KEY === 're_your_api_key_here';
-  
-  if (isDevelopment || resendNotConfigured) {
-    // Use dev mode (console log) if in development or Resend not configured
+  if (isDevelopment()) {
     sendDevWelcomeEmail(email, username);
     // Simulate email sending delay
     await new Promise(resolve => setTimeout(resolve, 100));
   } else {
-    // Use Resend in production
     await sendProductionWelcomeEmail(email, username);
   }
 }
 
 /**
  * Send password reset email
- * Automatically uses dev mode if RESEND_API_KEY is not configured or NODE_ENV is development, production mode otherwise
+ * In development it is written to the log instead; anywhere else it goes through Resend and is never logged
  */
 export async function sendPasswordResetEmail(email: string, resetLink: string): Promise<void> {
-  // Use dev mode if NODE_ENV is development OR Resend is not configured
-  const isDevelopment = process.env.NODE_ENV === 'development' || !process.env.NODE_ENV;
-  const resendNotConfigured = !process.env.RESEND_API_KEY || process.env.RESEND_API_KEY === 're_your_api_key_here';
-  
-  if (isDevelopment || resendNotConfigured) {
-    // Use dev mode (console log) if in development or Resend not configured
+  if (isDevelopment()) {
     sendDevPasswordResetEmail(email, resetLink);
     // Simulate email sending delay
     await new Promise(resolve => setTimeout(resolve, 100));
   } else {
-    // Use Resend in production
     await sendProductionPasswordResetEmail(email, resetLink);
   }
 }
@@ -374,20 +316,7 @@ function sendDevVerificationEmail(email: string, verificationLink: string): void
 }
 
 async function sendProductionVerificationEmail(email: string, verificationLink: string): Promise<void> {
-  if (!process.env.RESEND_API_KEY || process.env.RESEND_API_KEY === 're_your_api_key_here') {
-    logger.warn('RESEND_API_KEY not configured. Falling back to dev mode.');
-    sendDevVerificationEmail(email, verificationLink);
-    return;
-  }
-
-  try {
-    const { Resend } = require('resend');
-    const resend = new Resend(process.env.RESEND_API_KEY);
-
-    const fromEmail = process.env.RESEND_FROM_EMAIL || 'Parlay Streak <onboarding@resend.dev>';
-    
-    await resend.emails.send({
-      from: fromEmail,
+  await sendWithResend('Verification', {
       to: email,
       subject: 'Verify Your Email Address - Parlay Streak',
       html: `
@@ -424,35 +353,19 @@ async function sendProductionVerificationEmail(email: string, verificationLink: 
         </html>
       `,
       text: `Verify Your Email Address\n\nWelcome to Parlay Streak! Please verify your email address to complete your registration and start building your streak.\n\nClick the link below to verify your email address:\n\n${verificationLink}\n\nThis link expires in 24 hours.\n\nIf you didn't create an account with Parlay Streak, you can safely ignore this email. No account will be created.`,
-    });
-
-    logger.info(`Verification email sent via Resend`);
-  } catch (error: any) {
-    logger.error('Failed to send verification email via Resend', { 
-      error: error.message,
-      email 
-    });
-    logger.warn('Falling back to dev mode email');
-    sendDevVerificationEmail(email, verificationLink);
-  }
+  });
 }
 
 /**
  * Send email verification email
- * Automatically uses dev mode if RESEND_API_KEY is not configured or NODE_ENV is development, production mode otherwise
+ * In development it is written to the log instead; anywhere else it goes through Resend and is never logged
  */
 export async function sendVerificationEmail(email: string, verificationLink: string): Promise<void> {
-  // Use dev mode if NODE_ENV is development OR Resend is not configured
-  const isDevelopment = process.env.NODE_ENV === 'development' || !process.env.NODE_ENV;
-  const resendNotConfigured = !process.env.RESEND_API_KEY || process.env.RESEND_API_KEY === 're_your_api_key_here';
-  
-  if (isDevelopment || resendNotConfigured) {
-    // Use dev mode (console log) if in development or Resend not configured
+  if (isDevelopment()) {
     sendDevVerificationEmail(email, verificationLink);
     // Simulate email sending delay
     await new Promise(resolve => setTimeout(resolve, 100));
   } else {
-    // Use Resend in production
     await sendProductionVerificationEmail(email, verificationLink);
   }
 }

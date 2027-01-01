@@ -145,7 +145,7 @@ Insurance keeps the price that was paid, even if the streak was a different one 
 
 ## Parlays and streaks
 
-A parlay finishes when all its legs are settled, by the Resolve button or automatically. One lost leg loses it, but it stays open until the last leg is settled. Voided and pushed legs drop out, so a 3-leg parlay with one voided leg pays as a 2-leg one; with no legs left it is void and any insurance cost is given back.
+A parlay is lost at its first miss, whatever else is still being played. Otherwise it finishes when all its legs are settled, by the Resolve button or automatically. Voided and pushed legs drop out, so a 3-leg parlay with one voided leg pays as a 2-leg one; with no legs left it is void and any insurance cost is given back.
 
 Streaks follow the order games ended, not the order results came in. Every result is one row in `streak_history`, and the streak is worked out again from those rows each time, so counting twice is not possible and a late result lands in the right place. The rules are in `src/services/streakRules.ts`.
 

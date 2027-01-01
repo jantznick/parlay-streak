@@ -713,6 +713,9 @@
                     >
                         Get Notified
                     </button>
+                    <p id="form-error" role="alert" class="hidden text-red-700">
+                        That didn't go through. Please try again.
+                    </p>
                 </form>
                 <div id="thank-you-message" class="hidden">
                     <div class="text-center py-8">
@@ -782,7 +785,11 @@
             const email = document.getElementById('email-input').value;
             const submitButton = this.querySelector('button[type="submit"]');
             
+            const buttonText = submitButton.textContent;
+            const errorMessage = document.getElementById('form-error');
+
             // Disable button and show loading state
+            errorMessage.classList.add('hidden');
             submitButton.disabled = true;
             submitButton.textContent = 'Submitting...';
             
@@ -792,6 +799,7 @@
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
+                        'Accept': 'application/json',
                     },
                     body: JSON.stringify({
                         email: email,
@@ -799,18 +807,17 @@
                     })
                 });
                 
-                if (response.ok) {
-                    // Hide form and show thank you message
-                    document.getElementById('waitlist-form').classList.add('hidden');
-                    document.getElementById('form-subtext').classList.add('hidden');
-                    document.getElementById('thank-you-message').classList.remove('hidden');
-                }
-            } catch (error) {
-                console.error('Error submitting form:', error);
-                // Still show success message even if sample endpoint fails
+                if (!response.ok) throw new Error(`Status ${response.status}`);
+
+                // Accepted: hide form and show thank you message
                 document.getElementById('waitlist-form').classList.add('hidden');
                 document.getElementById('form-subtext').classList.add('hidden');
                 document.getElementById('thank-you-message').classList.remove('hidden');
+            } catch (error) {
+                console.error('Error submitting form:', error);
+                errorMessage.classList.remove('hidden');
+                submitButton.disabled = false;
+                submitButton.textContent = buttonText;
             }
         });
 

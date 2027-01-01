@@ -54,9 +54,9 @@ By default, emails are sent from `onboarding@resend.dev`. This works but may go 
 
 ## Testing
 
-### Development Mode (No API Key)
+### Development Mode (`NODE_ENV=development` or not set)
 
-If `RESEND_API_KEY` is not set or is the default value, emails are logged to the console:
+Emails are not sent but logged to the console:
 
 ```
 📧 MAGIC LINK EMAIL (Development Mode)
@@ -65,9 +65,9 @@ Subject: Login to Parlay Streak
 🔗 http://localhost:5173/auth/verify?token=...
 ```
 
-### Production Mode (With API Key)
+### Production Mode
 
-When `RESEND_API_KEY` is configured, emails are sent via Resend API.
+With any other `NODE_ENV`, emails are sent via Resend API. If that fails or `RESEND_API_KEY` is missing, the log says so without the address or the link.
 
 ## Email Types
 
