@@ -32,7 +32,7 @@
     "zustand": "^5.0.8"
   },
   "devDependencies": {
-    "@babel/core": "^7.25.0",
+    "@babel/core": "^7.29.21",
     "@types/react": "~18.2.0",
     "babel-plugin-module-resolver": "^5.0.0",
     "tailwindcss": "^3.4.1",
