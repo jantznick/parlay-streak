@@ -4,10 +4,11 @@ import { api } from '../services/api';
 import { validateUsername, validateEmail, validatePassword } from '@shared/validation/auth';
 import { Header } from '../components/layout/Header';
 import { Footer } from '../components/layout/Footer';
+import { ConfirmEmailNotice } from '../components/common/ConfirmEmailNotice';
 import { ConfirmModal } from '../components/common/ConfirmModal';
 
 export function Settings() {
-  const { user, checkAuth } = useAuth();
+  const { user, checkAuth, confirmEmailProblem, setConfirmEmailProblem } = useAuth();
   const [username, setUsername] = useState(user?.username || '');
   const [email, setEmail] = useState(user?.email || '');
   const [currentPassword, setCurrentPassword] = useState('');
@@ -98,7 +99,11 @@ export function Settings() {
     try {
       const response = await api.updateEmail(email);
       if (response.success) {
-        setEmailSuccess('Email updated successfully! Please check your email to verify the new address.');
+        const notSent = response.data?.emailSent === false;
+        setConfirmEmailProblem(notSent ? response.data!.message : '');
+        setEmailSuccess(
+          notSent ? 'Email updated successfully!' : 'Email updated successfully! Please check your email to verify the new address.'
+        );
         if (checkAuth) {
           await checkAuth();
         }
@@ -205,6 +210,7 @@ export function Settings() {
           {/* Email Section */}
           <div className="bg-slate-900 rounded-lg p-4 sm:p-6 border border-slate-800">
             <h2 className="text-lg sm:text-xl font-semibold text-white mb-4">Email</h2>
+            <ConfirmEmailNotice />
             <form onSubmit={handleUpdateEmail} className="space-y-4">
               <div>
                 <label htmlFor="email" className="block text-sm font-medium text-slate-300 mb-2">
@@ -220,7 +226,7 @@ export function Settings() {
                 />
                 {user && !user.emailVerified && (
                   <p className="mt-1 text-xs text-orange-400">
-                    ⚠️ Your email is not verified. Please check your inbox.
+                    ⚠️ Your email is not verified.{!confirmEmailProblem && ' Please check your inbox.'}
                   </p>
                 )}
               </div>

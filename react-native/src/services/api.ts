@@ -42,8 +42,8 @@ class ApiService {
   }
 
   // Auth endpoints
-  async register(username: string, email: string, password: string, age: number): Promise<ApiResponse<{ user: any }>> {
-    return this.request<{ user: any }>('/api/auth/register', {
+  async register(username: string, email: string, password: string, age: number): Promise<ApiResponse<{ user: any; emailSent: boolean; message: string }>> {
+    return this.request('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify({ username, email, password, age }),
     });

@@ -54,6 +54,13 @@ export function ForgotPassword() {
                 <p className="text-slate-500 text-sm mb-6">
                   The link will expire in 1 hour.
                 </p>
+                <p className="text-slate-400 text-sm mb-6">
+                  Nothing after a few minutes? Look in your spam folder. The email may also not have gone out:{' '}
+                  <button type="button" onClick={() => setSuccess(false)} className="text-orange-500 hover:text-orange-400">
+                    try again
+                  </button>
+                  .
+                </p>
                 <Link
                   to="/login"
                   className="text-orange-500 hover:text-orange-400 text-sm"

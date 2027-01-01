@@ -1,28 +1,46 @@
 import { logger } from './logger';
 import { appUrl } from '../config/addresses';
 
-const isDevelopment = () => !process.env.NODE_ENV || process.env.NODE_ENV === 'development';
+/** What became of an email: sent, only written to the log (no email was sent), or not sent at all */
+export type MailResult = 'sent' | 'logged' | 'failed';
+
+const hasKey = () => !['', 're_your_api_key_here'].includes(process.env.RESEND_API_KEY ?? '');
+
+/**
+ * What the settings say about every email, whoever it is for. Emails, with their links, are written to the log instead
+ * of sent in development, and in staging without a key. Anything else, also a missing or misspelled NODE_ENV, counts as
+ * production: never in the log, and without a key there is no email at all.
+ */
+export function mailMode(): 'send' | 'log' | 'none' {
+  if (process.env.NODE_ENV === 'development') return 'log';
+  if (hasKey()) return 'send';
+  return process.env.NODE_ENV === 'staging' ? 'log' : 'none';
+}
 
 /**
  * Sends through Resend. If that is not possible, the log says which kind of email failed and the kind of error,
- * never the address, the link or Resend's message (it can quote the address). Only in development is the email itself
- * written to the log, by the callers below.
+ * never the address, the link or Resend's message (it can quote the address). Only where mailMode() says so is the
+ * email itself written to the log, by the callers below.
  */
-async function sendWithResend(kind: string, message: { to: string; subject: string; html: string; text: string }): Promise<void> {
-  const key = process.env.RESEND_API_KEY;
-  if (!key || key === 're_your_api_key_here') {
+async function sendWithResend(kind: string, message: { to: string; subject: string; html: string; text: string }): Promise<MailResult> {
+  if (!hasKey()) {
     logger.error(`${kind} email not sent: RESEND_API_KEY is not configured`);
-    return;
+    return 'failed';
   }
   try {
     const { Resend } = require('resend');
     const from = process.env.RESEND_FROM_EMAIL || 'Parlay Streak <onboarding@resend.dev>';
     // Resend returns most errors instead of throwing them
-    const { error } = await new Resend(key).emails.send({ from, ...message });
-    if (error) logger.error(`${kind} email not sent: Resend answered ${errorName(error)}`);
-    else logger.info(`${kind} email sent via Resend`);
+    const { error } = await new Resend(process.env.RESEND_API_KEY).emails.send({ from, ...message });
+    if (error) {
+      logger.error(`${kind} email not sent: Resend answered ${errorName(error)}`);
+      return 'failed';
+    }
+    logger.info(`${kind} email sent via Resend`);
+    return 'sent';
   } catch (error) {
     logger.error(`${kind} email not sent: ${errorName(error)}`);
+    return 'failed';
   }
 }
 
@@ -66,8 +84,8 @@ function sendDevEmail(email: string, magicLink: string): void {
 /**
  * Production Email Service (Resend)
  */
-async function sendProductionEmail(email: string, magicLink: string): Promise<void> {
-  await sendWithResend('Magic link', {
+async function sendProductionEmail(email: string, magicLink: string): Promise<MailResult> {
+  return sendWithResend('Magic link', {
       to: email,
       subject: 'Login to Parlay Streak',
       html: `
@@ -128,8 +146,8 @@ function sendDevWelcomeEmail(email: string, username: string): void {
   console.log('\n');
 }
 
-async function sendProductionWelcomeEmail(email: string, username: string): Promise<void> {
-  await sendWithResend('Welcome', {
+async function sendProductionWelcomeEmail(email: string, username: string): Promise<MailResult> {
+  return sendWithResend('Welcome', {
       to: email,
       subject: 'Welcome to Parlay Streak!',
       html: `
@@ -203,8 +221,8 @@ function sendDevPasswordResetEmail(email: string, resetLink: string): void {
   console.log('\n');
 }
 
-async function sendProductionPasswordResetEmail(email: string, resetLink: string): Promise<void> {
-  await sendWithResend('Password reset', {
+async function sendProductionPasswordResetEmail(email: string, resetLink: string): Promise<MailResult> {
+  return sendWithResend('Password reset', {
       to: email,
       subject: 'Reset Your Password',
       html: `
@@ -246,43 +264,46 @@ async function sendProductionPasswordResetEmail(email: string, resetLink: string
 
 /**
  * Send magic link email
- * In development it is written to the log instead; anywhere else it goes through Resend and is never logged
+ * Written to the log instead where mailMode() says so; anywhere else it goes through Resend and is never logged
  */
-export async function sendMagicLinkEmail(email: string, magicLink: string): Promise<void> {
-  if (isDevelopment()) {
+export async function sendMagicLinkEmail(email: string, magicLink: string): Promise<MailResult> {
+  if (mailMode() === 'log') {
     sendDevEmail(email, magicLink);
     // Simulate email sending delay
     await new Promise(resolve => setTimeout(resolve, 100));
+    return 'logged';
   } else {
-    await sendProductionEmail(email, magicLink);
+    return sendProductionEmail(email, magicLink);
   }
 }
 
 /**
  * Send welcome/registration email
- * In development it is written to the log instead; anywhere else it goes through Resend and is never logged
+ * Written to the log instead where mailMode() says so; anywhere else it goes through Resend and is never logged
  */
-export async function sendWelcomeEmail(email: string, username: string): Promise<void> {
-  if (isDevelopment()) {
+export async function sendWelcomeEmail(email: string, username: string): Promise<MailResult> {
+  if (mailMode() === 'log') {
     sendDevWelcomeEmail(email, username);
     // Simulate email sending delay
     await new Promise(resolve => setTimeout(resolve, 100));
+    return 'logged';
   } else {
-    await sendProductionWelcomeEmail(email, username);
+    return sendProductionWelcomeEmail(email, username);
   }
 }
 
 /**
  * Send password reset email
- * In development it is written to the log instead; anywhere else it goes through Resend and is never logged
+ * Written to the log instead where mailMode() says so; anywhere else it goes through Resend and is never logged
  */
-export async function sendPasswordResetEmail(email: string, resetLink: string): Promise<void> {
-  if (isDevelopment()) {
+export async function sendPasswordResetEmail(email: string, resetLink: string): Promise<MailResult> {
+  if (mailMode() === 'log') {
     sendDevPasswordResetEmail(email, resetLink);
     // Simulate email sending delay
     await new Promise(resolve => setTimeout(resolve, 100));
+    return 'logged';
   } else {
-    await sendProductionPasswordResetEmail(email, resetLink);
+    return sendProductionPasswordResetEmail(email, resetLink);
   }
 }
 
@@ -315,8 +336,8 @@ function sendDevVerificationEmail(email: string, verificationLink: string): void
   console.log('\n');
 }
 
-async function sendProductionVerificationEmail(email: string, verificationLink: string): Promise<void> {
-  await sendWithResend('Verification', {
+async function sendProductionVerificationEmail(email: string, verificationLink: string): Promise<MailResult> {
+  return sendWithResend('Verification', {
       to: email,
       subject: 'Verify Your Email Address - Parlay Streak',
       html: `
@@ -358,15 +379,16 @@ async function sendProductionVerificationEmail(email: string, verificationLink: 
 
 /**
  * Send email verification email
- * In development it is written to the log instead; anywhere else it goes through Resend and is never logged
+ * Written to the log instead where mailMode() says so; anywhere else it goes through Resend and is never logged
  */
-export async function sendVerificationEmail(email: string, verificationLink: string): Promise<void> {
-  if (isDevelopment()) {
+export async function sendVerificationEmail(email: string, verificationLink: string): Promise<MailResult> {
+  if (mailMode() === 'log') {
     sendDevVerificationEmail(email, verificationLink);
     // Simulate email sending delay
     await new Promise(resolve => setTimeout(resolve, 100));
+    return 'logged';
   } else {
-    await sendProductionVerificationEmail(email, verificationLink);
+    return sendProductionVerificationEmail(email, verificationLink);
   }
 }
 

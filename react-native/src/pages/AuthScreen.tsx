@@ -104,7 +104,7 @@ export function AuthScreen({ mode: propMode }: { mode?: AuthMode }) {
         }
         setLoading(true);
         await api.forgotPassword(email);
-        setSuccess('Password reset email sent.');
+        setSuccess('Password reset email sent. Nothing after a few minutes? Try again.');
       } else if (isReset) {
         if (!token || !password || !confirmPassword) {
           setFormError('Please fill in all fields.');
