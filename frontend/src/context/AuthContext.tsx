@@ -43,8 +43,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (response.success) await checkAuth();
   };
 
-  const register = async (username: string, email: string, password: string) => {
-    const response = await api.register(username, email, password);
+  const register = async (username: string, email: string, password: string, age: number) => {
+    const response = await api.register(username, email, password, age);
     if (response.success) await checkAuth();
   };
 

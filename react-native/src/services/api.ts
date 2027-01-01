@@ -42,10 +42,10 @@ class ApiService {
   }
 
   // Auth endpoints
-  async register(username: string, email: string, password: string): Promise<ApiResponse<{ user: any }>> {
+  async register(username: string, email: string, password: string, age: number): Promise<ApiResponse<{ user: any }>> {
     return this.request<{ user: any }>('/api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ username, email, password }),
+      body: JSON.stringify({ username, email, password, age }),
     });
   }
 
@@ -66,10 +66,10 @@ class ApiService {
     return this.request<{ user: any }>('/api/auth/me');
   }
 
-  async requestMagicLink(email: string, username?: string) {
+  async requestMagicLink(email: string, newPlayer?: { username?: string; age: number }) {
     return this.request('/api/auth/magic-link/request', {
       method: 'POST',
-      body: JSON.stringify({ email, ...(username && { username }) }),
+      body: JSON.stringify({ email, ...newPlayer }),
     });
   }
 

@@ -16,6 +16,17 @@ import { logger } from '../utils/logger';
 /** Email addresses are the same in upper and lower case, and are saved in lower case */
 const emailAddress = Joi.string().trim().lowercase().email().required();
 
+/** Asked when an account is made, checked here, and not saved: only that the player said to be old enough */
+const ageAnswer = Joi.number()
+  .integer()
+  .min(AUTH_VALIDATION.age.min)
+  .max(AUTH_VALIDATION.age.max)
+  .messages({
+    'any.required': AUTH_VALIDATION.age.missingMessage,
+    'number.min': AUTH_VALIDATION.age.tooYoungMessage,
+    '*': AUTH_VALIDATION.age.missingMessage,
+  });
+
 const registerSchema = Joi.object({
   username: Joi.string()
     .alphanum()
@@ -30,6 +41,7 @@ const registerSchema = Joi.object({
     .min(AUTH_VALIDATION.password.minLength)
     .max(AUTH_VALIDATION.password.maxLength)
     .required(),
+  age: ageAnswer.required(),
 });
 
 const loginSchema = Joi.object({
@@ -47,6 +59,7 @@ const magicLinkSchema = Joi.object({
     .messages({
       'string.alphanum': AUTH_VALIDATION.username.patternMessage,
     }),
+  age: ageAnswer.optional(), // needed only if the link makes a new account
 });
 
 const forgotPasswordSchema = Joi.object({
@@ -123,6 +136,7 @@ export const register = async (req: Request, res: Response, next: NextFunction) 
         emailVerificationToken: verificationToken,
         emailVerificationExpires: verificationExpires,
         emailVerified: false,
+        ageConfirmedAt: new Date(),
       },
       select: {
         id: true,
@@ -411,7 +425,7 @@ export const requestMagicLink = async (req: Request, res: Response, next: NextFu
       throw new ValidationError(error.details[0].message);
     }
 
-    const { email, username } = value;
+    const { email, username, age } = value;
 
     // Find or create user
     let user = await prisma.user.findUnique({
@@ -419,6 +433,11 @@ export const requestMagicLink = async (req: Request, res: Response, next: NextFu
     });
 
     if (!user) {
+      // The sign-in page does not ask for the age, so a new player has to come by the sign-up page
+      if (age === undefined) {
+        throw new ValidationError('There is no account with this email yet. Please sign up first.');
+      }
+
       // Auto-create user with magic link (no password)
       // Use provided username if available, otherwise generate one
       let finalUsername: string;
@@ -441,6 +460,7 @@ export const requestMagicLink = async (req: Request, res: Response, next: NextFu
           username: finalUsername,
           email,
           passwordHash: null, // No password for magic link users
+          ageConfirmedAt: new Date(),
         },
       });
     }

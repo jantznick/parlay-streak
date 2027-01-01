@@ -53,7 +53,7 @@ beforeEach(async () => {
   }
   (await import('../src/middleware/authLimits')).clearCounts();
   player = new Player();
-  await player.call('POST', '/api/auth/register', { username: 'tester', email: 'tester@example.com', password: PASSWORD });
+  await player.call('POST', '/api/auth/register', { username: 'tester', email: 'tester@example.com', password: PASSWORD, age: 30 });
   await prisma.user.updateMany({ data: { emailVerified: true } });
 });
 after(async () => {
@@ -150,8 +150,8 @@ test('a pick in a parlay is not deleted behind its back', options, async () => {
 test('email addresses work in any case', options, async () => {
   const other = new Player();
   assert.equal((await other.call('POST', '/api/auth/login', { email: 'TESTER@Example.com', password: PASSWORD })).status, 200);
-  assert.notEqual((await new Player().call('POST', '/api/auth/register', { username: 'second', email: 'Tester@Example.com', password: PASSWORD })).status, 201);
-  await new Player().call('POST', '/api/auth/register', { username: 'boss', email: 'BOSS@example.com', password: PASSWORD });
+  assert.notEqual((await new Player().call('POST', '/api/auth/register', { username: 'second', email: 'Tester@Example.com', password: PASSWORD, age: 30 })).status, 201);
+  await new Player().call('POST', '/api/auth/register', { username: 'boss', email: 'BOSS@example.com', password: PASSWORD, age: 30 });
   const boss = new Player();
   await boss.call('POST', '/api/auth/login', { email: 'boss@Example.com', password: PASSWORD });
   assert.equal((await boss.call('GET', '/api/auth/me')).data.user.isAdmin, true);
@@ -185,7 +185,7 @@ test('nobody is signed in as admin without a password', options, async () => {
 test("the server refuses one team's score against the other's from the admin, new or by editing", options, async () => {
   process.env.ADMIN_EMAILS = 'boss@example.com';
   const boss = new Player();
-  await boss.call('POST', '/api/auth/register', { username: 'boss', email: 'boss@example.com', password: PASSWORD });
+  await boss.call('POST', '/api/auth/register', { username: 'boss', email: 'boss@example.com', password: PASSWORD, age: 30 });
   await prisma.user.updateMany({ data: { emailVerified: true } });
   const { gameId } = await prisma.bet.findUniqueOrThrow({ where: { id: bets[0] } });
   const side = (subject_type: string, subject_id: string, metric = 'points', time_period = 'FULL_GAME') => ({ subject_type, subject_id, subject_name: subject_id, metric, time_period });

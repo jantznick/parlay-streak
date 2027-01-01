@@ -26,6 +26,7 @@ model User {
   insuranceLocked    Boolean  @default(false) @map("insurance_locked")
   lastInsuredParlayId String? @map("last_insured_parlay_id") // Track which parlay locked insurance
   isBot              Boolean  @default(false) @map("is_bot") // A house player; always shown as a bot
+  ageConfirmedAt     DateTime? @map("age_confirmed_at") // Said at sign-up to be 18 or older; the age itself is not kept
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
 

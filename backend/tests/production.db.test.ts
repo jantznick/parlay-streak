@@ -78,7 +78,7 @@ test('a connection: 20 wrong passwords over many accounts, and a made-up address
 
 test('mails to one address: 5 an hour, sign-up, magic link and forgotten password together', options, async () => {
   const email = 'eve@example.com';
-  const signUp = { username: 'eve', email, password: PASSWORD };
+  const signUp = { username: 'eve', email, password: PASSWORD, age: 30 };
   assert.equal((await post('/register', { ...signUp, username: 'e' }, '10.0.3.1')).status, 400); // no mail, so not counted
   assert.equal((await post('/register', signUp, '10.0.3.1')).status, 201);
   for (const [i, path] of ['/magic-link/request', '/forgot-password', '/magic-link/request', '/forgot-password'].entries()) {
@@ -87,7 +87,7 @@ test('mails to one address: 5 an hour, sign-up, magic link and forgotten passwor
   const before = await prisma.authToken.count();
   for (const path of ['/magic-link/request', '/forgot-password']) assert.equal((await post(path, { email }, '10.0.3.9')).status, 429);
   assert.equal(await prisma.authToken.count(), before);
-  assert.equal((await post('/magic-link/request', { email: 'fay@example.com' }, '10.0.3.9')).status, 200);
+  assert.equal((await post('/magic-link/request', { email: 'fay@example.com', age: 30 }, '10.0.3.9')).status, 200);
 });
 
 test('mails from one connection: 20 an hour, whoever they are for', options, async () => {

@@ -126,3 +126,29 @@ test('a new password signs out every device', options, async () => {
   assert.equal(reset.status, 200);
   assert.equal((await call('GET', '/auth/me', { cookie })).status, 401);
 });
+
+test('no account under 18, in any way of signing up, and the age is not kept', options, async () => {
+  const signUp = (username: string, more: object) =>
+    call('POST', '/auth/register', { username, email: `${username}@example.com`, password: PASSWORD, ...more });
+  const link = (username: string, more: object = {}) =>
+    call('POST', '/auth/magic-link/request', { email: `${username}@example.com`, ...more });
+
+  for (const more of [{}, { age: '' }, { age: null }, { age: 'x' }, { age: 17 }, { age: '17' }, { age: 17.9 }, { age: -18 }, { age: 999 }]) {
+    const refused = await signUp('kid', more);
+    assert.deepEqual([refused.status, refused.cookie], [400, undefined], JSON.stringify(more));
+  }
+  assert.match((await signUp('kid', { age: 17 })).body.error.message, /18 and older/);
+  assert.match((await link('kid', { age: 17 })).body.error.message, /18 and older/);
+  assert.match((await link('kid')).body.error.message, /sign up first/); // the sign-in page
+  assert.equal(await prisma.user.count(), 0);
+
+  assert.equal((await signUp('ann', { age: 18 })).status, 201);
+  assert.equal((await link('bob', { age: '47' })).status, 200);
+  assert.equal((await link('ann')).status, 200); // an account that is there needs no age
+  const rows = await prisma.$queryRaw<Array<{ row: any }>>`SELECT to_jsonb(u) AS row FROM users u`;
+  assert.equal(rows.length, 2);
+  for (const { row } of rows) {
+    assert.ok(row.age_confirmed_at);
+    assert.deepEqual(Object.keys(row).filter((name) => /age|birth/.test(name)), ['age_confirmed_at']);
+  }
+});
