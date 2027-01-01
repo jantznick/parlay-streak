@@ -3,14 +3,25 @@ import bcrypt from 'bcrypt';
 import Joi from 'joi';
 import { randomBytes } from 'crypto';
 import prisma from '../config/database';
-import { ValidationError, AuthenticationError } from '../middleware/errorHandler';
+import { AppError, ValidationError, AuthenticationError } from '../middleware/errorHandler';
 import { AUTH_VALIDATION } from '@shared/validation/auth';
-import { sendMagicLinkEmail, sendVerificationEmail, sendPasswordResetEmail } from '../utils/email';
+import { mailMode, MailResult, sendMagicLinkEmail, sendVerificationEmail, sendPasswordResetEmail } from '../utils/email';
 import { adminEmails, isAdminEmail } from '../config/admins';
 import { appUrl } from '../config/addresses';
 import { deleteAccount as deleteAccountOf, endSessions } from '../services/account.service';
 import { houseLoginEmail } from '../utils/houseLogin';
 import { logger } from '../utils/logger';
+
+const NOT_SENT = 'We could not send the email. Please try again in a few minutes.';
+const ONLY_LOGGED = 'This test copy sends no emails. The link is in its log.';
+
+/** For answers that are about more than the email: never says that it was sent when it was not */
+const mailAnswer = (mail: MailResult, sent: string) => ({
+  emailSent: mail === 'sent',
+  message: mail === 'sent' ? sent : notSentMessage(mail),
+});
+const notSentMessage = (mail: MailResult) => (mail === 'logged' ? ONLY_LOGGED : NOT_SENT);
+const emailNotSent = (message: string) => new AppError(message, 503, 'EMAIL_NOT_SENT');
 
 // Validation schemas using shared constants
 /** Email addresses are the same in upper and lower case, and are saved in lower case */
@@ -162,7 +173,7 @@ export const register = async (req: Request, res: Response, next: NextFunction) 
 
     // Send verification email
     const verificationLink = appUrl(`/verify-email?token=${verificationToken}`);
-    await sendVerificationEmail(email, verificationLink);
+    const mail = await sendVerificationEmail(email, verificationLink);
 
     // Set session
     req.session.userId = user.id;
@@ -177,7 +188,7 @@ export const register = async (req: Request, res: Response, next: NextFunction) 
         success: true,
         data: { 
           user,
-          message: 'Registration successful. Please check your email to verify your account.',
+          ...mailAnswer(mail, 'Registration successful. Please check your email to verify your account.'),
         },
       });
     });
@@ -432,6 +443,7 @@ export const requestMagicLink = async (req: Request, res: Response, next: NextFu
       where: { email },
     });
 
+    const isNew = !user;
     if (!user) {
       // The sign-in page does not ask for the age, so a new player has to come by the sign-up page
       if (age === undefined) {
@@ -481,7 +493,12 @@ export const requestMagicLink = async (req: Request, res: Response, next: NextFu
 
     // Send email with magic link
     const magicLink = appUrl(`/auth/verify?token=${token}`);
-    await sendMagicLinkEmail(email, magicLink);
+    const mail = await sendMagicLinkEmail(email, magicLink);
+    // Take a new account back: nobody can enter it, and it would block signing up with a password
+    if (mail === 'failed' && isNew) {
+      await prisma.user.deleteMany({ where: { id: user.id, authTokens: { every: { token } } } });
+    }
+    if (mail !== 'sent') throw emailNotSent(notSentMessage(mail));
 
     res.json({
       success: true,
@@ -612,7 +629,8 @@ export const resendVerificationEmail = async (req: Request, res: Response, next:
 
     // Send verification email
     const verificationLink = appUrl(`/verify-email?token=${verificationToken}`);
-    await sendVerificationEmail(user.email, verificationLink);
+    const mail = await sendVerificationEmail(user.email, verificationLink);
+    if (mail !== 'sent') throw emailNotSent(notSentMessage(mail));
 
     res.json({
       success: true,
@@ -716,6 +734,9 @@ export const forgotPassword = async (req: Request, res: Response, next: NextFunc
 
     const { email } = value;
 
+    // Without an email key nothing can be sent to anyone. Said before looking, so it is the same with and without an account.
+    if (mailMode() === 'none') throw emailNotSent(NOT_SENT);
+
     // Find user (don't reveal if user exists for security)
     const user = await prisma.user.findUnique({
       where: { email },
@@ -755,7 +776,8 @@ export const forgotPassword = async (req: Request, res: Response, next: NextFunc
       await sendPasswordResetEmail(email, resetLink);
     }
 
-    // Always return success message
+    // The same answers with and without an account, so also when this one email failed: only the log says that
+    if (mailMode() === 'log') throw emailNotSent(`${ONLY_LOGGED} (Only if there is an account with this email.)`);
     res.json({
       success: true,
       data: {
@@ -962,11 +984,11 @@ export const updateEmail = async (req: Request, res: Response, next: NextFunctio
 
     // Send verification email
     const verificationLink = appUrl(`/verify-email?token=${verificationToken}`);
-    await sendVerificationEmail(email, verificationLink);
+    const mail = await sendVerificationEmail(email, verificationLink);
 
     res.json({
       success: true,
-      data: { user, message: 'Email updated successfully. Please check your email to verify the new address.' },
+      data: { user, ...mailAnswer(mail, 'Email updated successfully. Please check your email to verify the new address.') },
     });
   } catch (err) {
     next(err);

@@ -308,6 +308,7 @@ export function MyBetsSection() {
 
   const handleResendVerificationEmail = async () => {
     setResendingEmail(true);
+    setResendEmailSuccess(false);
     // Don't clear the error - keep it visible with the confirmation
 
     try {

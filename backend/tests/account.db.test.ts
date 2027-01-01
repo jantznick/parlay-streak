@@ -17,7 +17,7 @@ let base = '';
 before(async () => {
   if (!url) return;
   process.env.DATABASE_URL = url; // before the app is loaded: it connects by itself
-  process.env.RESEND_API_KEY = ''; // no mail is ever sent from here
+  Object.assign(process.env, { NODE_ENV: 'development', RESEND_API_KEY: '' }); // no mail is ever sent from here, only logged
   server = (await import('../src/app')).default;
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
@@ -143,8 +143,8 @@ test('no account under 18, in any way of signing up, and the age is not kept', o
   assert.equal(await prisma.user.count(), 0);
 
   assert.equal((await signUp('ann', { age: 18 })).status, 201);
-  assert.equal((await link('bob', { age: '47' })).status, 200);
-  assert.equal((await link('ann')).status, 200); // an account that is there needs no age
+  assert.equal((await link('bob', { age: '47' })).body.error.code, 'EMAIL_NOT_SENT'); // accepted, and the link is in the log
+  assert.equal((await link('ann')).body.error.code, 'EMAIL_NOT_SENT'); // an account that is there needs no age
   const rows = await prisma.$queryRaw<Array<{ row: any }>>`SELECT to_jsonb(u) AS row FROM users u`;
   assert.equal(rows.length, 2);
   for (const { row } of rows) {

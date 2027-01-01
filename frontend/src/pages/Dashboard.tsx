@@ -5,6 +5,7 @@ import { Footer } from '../components/layout/Footer';
 import { TodaysBetsSection } from '../components/dashboard/TodaysBetsSection';
 import { MyBetsSection } from '../components/dashboard/MyBetsSection';
 import { PendingPicksNotice } from '../components/dashboard/PendingPicksNotice';
+import { ConfirmEmailNotice } from '../components/common/ConfirmEmailNotice';
 import { KeepsPlace } from '../components/common/KeepsPlace';
 import { ParlayBuilder } from '../components/parlay/ParlayBuilder';
 
@@ -24,6 +25,7 @@ export function Dashboard() {
 
       {/* Main Content */}
       <main className="flex-1 w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-12 mx-auto">
+        <ConfirmEmailNotice />
         <PendingPicksNotice />
 
         {/* Streak Stats */}

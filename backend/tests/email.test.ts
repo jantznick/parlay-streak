@@ -62,9 +62,25 @@ test('production when the email is accepted: sent, and still no address or link'
   assert.equal(count(log, 'sent via Resend'), 4);
 });
 
-test('the home copy (development) still writes its links to the log and sends nothing', () => {
-  const log = logOf({ NODE_ENV: 'development', RESEND_API_KEY: '' });
-  assert.equal(count(log, LINK), 3);
-  assert.equal(count(log, ADDRESS), 4);
-  assert.equal(count(log, 'ASKED RESEND'), 0);
+for (const setting of ['development', 'staging']) {
+  test(`${setting} without an email key writes its links to the log and sends nothing`, () => {
+    const log = logOf({ NODE_ENV: setting, RESEND_API_KEY: '' });
+    assert.equal(count(log, LINK), 3);
+    assert.equal(count(log, ADDRESS), 4);
+    assert.equal(count(log, 'ASKED RESEND'), 0);
+  });
+}
+
+test('staging with an email key sends, and logs no address or link', () => {
+  const log = logOf({ NODE_ENV: 'staging', RESEND_API_KEY: 're_test' }, "return new Response(JSON.stringify({ id: '1' }), { status: 200 });");
+  assertPrivate(log);
+  assert.equal(count(log, 'sent via Resend'), 4);
 });
+
+for (const setting of [undefined, '', 'Staging', 'stagin', 'Development', 'test']) {
+  test(`NODE_ENV ${setting === undefined ? 'missing' : `"${setting}"`} counts as production: no address or link in the log`, () => {
+    const log = logOf({ ...(setting === undefined ? {} : { NODE_ENV: setting }), RESEND_API_KEY: '' });
+    assertPrivate(log);
+    assert.equal(count(log, 'email not sent: RESEND_API_KEY is not configured'), 4);
+  });
+}

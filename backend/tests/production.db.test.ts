@@ -12,16 +12,31 @@ const PASSWORD = 'right-password';
 let server: any;
 let base = '';
 
+/** The email service, in place of the internet: takes every email, or refuses them */
+let refuses = false;
+let asked = 0;
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (to, init) => {
+  if (!String(to).startsWith('https://api.resend.com')) return realFetch(to, init);
+  asked++;
+  return refuses
+    ? new Response(JSON.stringify({ name: 'validation_error', message: 'no' }), { status: 403 })
+    : new Response(JSON.stringify({ id: '1' }), { status: 200 });
+};
+
 before(async () => {
   if (!url) return;
   // Before the app is loaded: it reads these by itself
-  Object.assign(process.env, { DATABASE_URL: url, NODE_ENV: 'production', RESEND_API_KEY: '', ADMIN_EMAILS: 'boss@example.com' });
+  Object.assign(process.env, { DATABASE_URL: url, NODE_ENV: 'production', RESEND_API_KEY: 're_test', ADMIN_EMAILS: 'boss@example.com' });
   server = (await import('../src/app')).default;
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/auth`;
 });
 beforeEach(async () => {
   if (!url) return;
+  Object.assign(process.env, { NODE_ENV: 'production', RESEND_API_KEY: 're_test' });
+  refuses = false;
+  asked = 0;
   await prisma.session.deleteMany();
   await prisma.user.deleteMany();
 });
@@ -40,7 +55,8 @@ async function post(path: string, body: object, from: string, { cookie = '', met
     headers: { 'Content-Type': 'application/json', 'x-forwarded-proto': 'https', 'x-forwarded-for': from, cookie },
     body: JSON.stringify(body),
   });
-  return { status: res.status, error: ((await res.json()) as any).error, cookie: res.headers.get('set-cookie')?.split(';')[0], retry: res.headers.get('retry-after') };
+  const answer = (await res.json()) as any;
+  return { status: res.status, answer, error: answer.error, cookie: res.headers.get('set-cookie')?.split(';')[0], retry: res.headers.get('retry-after') };
 }
 const addUser = async (username: string) =>
   prisma.user.create({
@@ -130,4 +146,64 @@ test('the admin test sign-in is off, also when NODE_ENV is missing or misspelled
   } finally {
     process.env.NODE_ENV = 'production';
   }
+});
+
+const NOT_SENT = { message: 'We could not send the email. Please try again in a few minutes.', code: 'EMAIL_NOT_SENT' };
+const noKey = () => { process.env.RESEND_API_KEY = ''; };
+const refused = () => { refuses = true; };
+
+for (const [name, fail] of [['refuses', refused], ['has no key', noKey]] as const) {
+  const from = name === 'refuses' ? '10.0.7.1' : '10.0.7.2';
+  const email = `hal@${name.replace(/ /g, '')}.example.com`;
+
+  test(`the email service ${name}: signing up, confirming and a magic link say so, and can be tried again`, options, async () => {
+    fail();
+    const signUp = await post('/register', { username: 'hal', email, password: PASSWORD, age: 30 }, from);
+    assert.equal(signUp.status, 201); // the account is there, only the email is not
+    assert.deepEqual([signUp.answer.data.emailSent, signUp.answer.data.message], [false, NOT_SENT.message]);
+    const { cookie } = signUp;
+    const again = () => post('/verify-email/resend', {}, from, { cookie });
+    const link = (to: string, more = {}) => post('/magic-link/request', { email: to, ...more }, from);
+    for (const answer of [await again(), await link(email)]) assert.deepEqual([answer.status, answer.error], [503, NOT_SENT]);
+
+    // A new account by magic link is taken back, so the same name and address can still sign up
+    const ida = { username: 'ida', age: 30 };
+    assert.deepEqual((await link(`ida-${email}`, ida)).error, NOT_SENT);
+    assert.equal(await prisma.user.count(), 1);
+
+    await prisma.user.updateMany({ data: { emailVerified: true } }); // only a confirmed address can be changed
+    const moved = await post('/profile/email', { email: `new-${email}` }, from, { cookie, method: 'PATCH' });
+    assert.deepEqual([moved.status, moved.answer.data.emailSent, moved.answer.data.message], [200, false, NOT_SENT.message]);
+
+    refuses = false;
+    process.env.RESEND_API_KEY = 're_test';
+    assert.equal((await again()).status, 200);
+    assert.equal((await link(`new-${email}`)).status, 200);
+    assert.equal((await link(`ida-${email}`, ida)).status, 200);
+    assert.equal(await prisma.user.count(), 2);
+  });
+
+  test(`the email service ${name}: a password reset answers the same with and without an account`, options, async () => {
+    await addUser('jan');
+    fail();
+    const [known, unknown] = [await post('/forgot-password', { email: 'jan@example.com' }, from), await post('/forgot-password', { email: 'nobody@example.com' }, from)];
+    assert.deepEqual([known.status, known.answer], [unknown.status, unknown.answer]);
+    assert.equal(known.status, name === 'refuses' ? 200 : 503);
+    assert.equal(asked, name === 'refuses' ? 1 : 0); // it did try, for the one who has an account
+  });
+}
+
+test('a copy that only logs its emails never says that one was sent', options, async () => {
+  Object.assign(process.env, { NODE_ENV: 'staging', RESEND_API_KEY: '' });
+  const from = '10.0.8.1';
+  const signUp = await post('/register', { username: 'kim', email: 'kim@example.com', password: PASSWORD, age: 30 }, from);
+  assert.equal(signUp.answer.data.emailSent, false);
+  assert.match(signUp.answer.data.message, /sends no emails/);
+  for (const [path, email] of [['/magic-link/request', 'kim@example.com'], ['/forgot-password', 'kim@example.com'], ['/forgot-password', 'nobody@example.com']]) {
+    const { status, error } = await post(path, { email }, from);
+    assert.deepEqual([status, error.code], [503, 'EMAIL_NOT_SENT']);
+    assert.match(error.message, /sends no emails/);
+  }
+  assert.equal(asked, 0);
+  assert.equal(await prisma.authToken.count({ where: { tokenType: { in: ['magic_link', 'password_reset'] } } }), 2); // the links work
 });

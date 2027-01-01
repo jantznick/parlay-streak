@@ -7,6 +7,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [confirmEmailProblem, setConfirmEmailProblem] = useState('');
 
   // Check if user is logged in on mount
   useEffect(() => {
@@ -45,16 +46,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const register = async (username: string, email: string, password: string, age: number) => {
     const response = await api.register(username, email, password, age);
+    setConfirmEmailProblem(response.data?.emailSent === false ? response.data.message : '');
     if (response.success) await checkAuth();
   };
 
   const logout = async () => {
     await api.logout();
     setUser(null);
+    setConfirmEmailProblem('');
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, checkAuth, refreshUser }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, checkAuth, refreshUser, confirmEmailProblem, setConfirmEmailProblem }}>
       {children}
     </AuthContext.Provider>
   );

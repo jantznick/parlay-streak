@@ -54,7 +54,7 @@ By default, emails are sent from `onboarding@resend.dev`. This works but may go 
 
 ## Testing
 
-### Development Mode (`NODE_ENV=development` or not set)
+### Development Mode (`NODE_ENV=development`, or `NODE_ENV=staging` without `RESEND_API_KEY`)
 
 Emails are not sent but logged to the console:
 
@@ -67,7 +67,11 @@ Subject: Login to Parlay Streak
 
 ### Production Mode
 
-With any other `NODE_ENV`, emails are sent via Resend API. If that fails or `RESEND_API_KEY` is missing, the log says so without the address or the link.
+With any other `NODE_ENV`, also when it is missing or misspelled, emails are sent via Resend API. If that fails or `RESEND_API_KEY` is missing, the log says so without the address or the link.
+
+### What the player is told
+
+When no email went out, in either mode, the API says so: `503 EMAIL_NOT_SENT` for a magic link or a repeated verification email, `emailSent: false` after signing up or changing the address. A password reset answers the same with and without an account; a failure for one address is only in the log.
 
 ## Email Types
 

@@ -1,6 +1,23 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { Alert } from 'react-native';
 import { api } from '../services/api';
 import type { User, AuthContextType } from '../interfaces';
+
+/** The email to confirm the address did not go out: says why, and can send it again */
+function confirmEmailNotSent(why: string) {
+  const sendAgain = async () => {
+    try {
+      await api.resendVerificationEmail();
+      Alert.alert('Email sent', 'Please check your inbox.');
+    } catch (error: any) {
+      confirmEmailNotSent(error.message || 'We could not send the email. Please try again in a few minutes.');
+    }
+  };
+  Alert.alert('The email to confirm your address did not go out', why, [
+    { text: 'Later', style: 'cancel' },
+    { text: 'Send it again', onPress: sendAgain },
+  ]);
+}
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -36,6 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const response = await api.register(username, email, password, age);
     if (response.success && response.data?.user) {
       setUser(response.data.user);
+      if (response.data.emailSent === false) confirmEmailNotSent(response.data.message);
     }
   };
 

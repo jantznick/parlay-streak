@@ -13,6 +13,9 @@ export interface AuthContextType {
   logout: () => Promise<void>;
   checkAuth: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  /** Why the email to confirm the address did not go out, or empty */
+  confirmEmailProblem: string;
+  setConfirmEmailProblem: (problem: string) => void;
 }
 
 export interface ParlayContextType {
