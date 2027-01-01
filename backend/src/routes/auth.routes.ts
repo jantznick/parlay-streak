@@ -332,5 +332,21 @@ router.patch('/profile/email', requireAuth, authController.updateEmail);
  */
 router.patch('/profile/password', requireAuth, authController.updatePassword);
 
+/**
+ * @swagger
+ * /api/auth/account:
+ *   delete:
+ *     summary: Delete your own account and everything in it, for good
+ *     tags: [Auth]
+ *     security:
+ *       - cookieAuth: []
+ *     responses:
+ *       200:
+ *         description: Account deleted
+ *       401:
+ *         description: Not authenticated
+ */
+router.delete('/account', requireAuthOnly, authController.deleteAccount);
+
 export default router;
 

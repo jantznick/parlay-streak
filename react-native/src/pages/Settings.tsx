@@ -6,16 +6,33 @@ import { useAuth } from '../context/AuthContext';
 import { Ionicons } from '@expo/vector-icons';
 import { StreakHistoryCard } from '../components/profile/StreakHistoryCard';
 import { MOCK_STREAK_HISTORY } from '../data/mockStreakData';
+import { ConfirmationModal } from '../components/common/ConfirmationModal';
 import { useTheme } from '../context/ThemeContext';
 
 export function Settings() {
   const navigation = useNavigation();
-  const { user, logout } = useAuth();
+  const { user, logout, deleteAccount } = useAuth();
+  const [askingDelete, setAskingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [visibleStreaks, setVisibleStreaks] = useState(3);
   const { theme, effectiveTheme, setTheme } = useTheme();
 
   const handleLogout = async () => {
     await logout();
+  };
+
+  const handleDelete = async () => {
+    if (deleting) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await deleteAccount();
+    } catch (error: any) {
+      setDeleteError(error.message || 'Failed to delete your account');
+      setDeleting(false);
+      setAskingDelete(false);
+    }
   };
 
   // Theme loading is now handled in ThemeProvider
@@ -167,12 +184,29 @@ export function Settings() {
             <Ionicons name="log-out-outline" size={20} color="#f87171" />
             <Text className="text-red-400 text-base font-semibold">Sign Out</Text>
           </TouchableOpacity>
+
+          {/* Delete account */}
+          <TouchableOpacity onPress={() => setAskingDelete(true)} className="mt-4 py-3 items-center">
+            <Text className="text-red-400 text-sm font-semibold">Delete my account</Text>
+          </TouchableOpacity>
+          {deleteError ? <Text className="text-red-400 text-xs text-center">{deleteError}</Text> : null}
           
           <Text className="text-slate-700 dark:text-slate-600 text-xs text-center mt-8 pb-4">
             Version 1.0.0
           </Text>
         </View>
       </ScrollView>
+
+      <ConfirmationModal
+        visible={askingDelete}
+        isDestructive
+        title="Delete your account?"
+        message="Your picks, parlays, streak and points are deleted for good, and you leave the leaderboards. We can't bring them back."
+        confirmText={deleting ? 'Deleting...' : 'Delete for good'}
+        cancelText="Keep my account"
+        onConfirm={handleDelete}
+        onCancel={() => !deleting && setAskingDelete(false)}
+      />
     </SafeAreaView>
   );
 }

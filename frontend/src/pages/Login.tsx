@@ -9,12 +9,14 @@ export function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
   const [sendingMagicLink, setSendingMagicLink] = useState(false);
   const { user, loading: authLoading, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [success, setSuccess] = useState(
+    new URLSearchParams(location.search).has('deleted') ? 'Your account is deleted.' : ''
+  );
 
   // Redirect if already logged in
   useEffect(() => {

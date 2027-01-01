@@ -4,6 +4,7 @@ import { api } from '../services/api';
 import { validateUsername, validateEmail, validatePassword } from '@shared/validation/auth';
 import { Header } from '../components/layout/Header';
 import { Footer } from '../components/layout/Footer';
+import { ConfirmModal } from '../components/common/ConfirmModal';
 
 export function Settings() {
   const { user, checkAuth } = useAuth();
@@ -23,6 +24,25 @@ export function Settings() {
   const [updatingUsername, setUpdatingUsername] = useState(false);
   const [updatingEmail, setUpdatingEmail] = useState(false);
   const [updatingPassword, setUpdatingPassword] = useState(false);
+
+  const [askingDelete, setAskingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
+  const handleDelete = async () => {
+    if (deleting) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await api.deleteAccount();
+      // A fresh page, so nothing of the account stays in memory
+      window.location.replace('/login?deleted=1');
+    } catch (err: any) {
+      setDeleteError(err.message || 'Failed to delete your account');
+      setDeleting(false);
+      setAskingDelete(false);
+    }
+  };
 
   const handleUpdateUsername = async (e: FormEvent) => {
     e.preventDefault();
@@ -302,8 +322,39 @@ export function Settings() {
               </div>
             </div>
           )}
+
+          {/* Delete Account Section */}
+          <div className="bg-slate-900 rounded-lg p-4 sm:p-6 border border-slate-800">
+            <h2 className="text-lg sm:text-xl font-semibold text-white mb-2">Delete account</h2>
+            <p className="text-sm text-slate-400 mb-4">
+              Deletes your account, picks, parlays, streak and points. You also leave the leaderboards.
+            </p>
+            {deleteError && (
+              <div className="bg-red-900/20 border border-red-800 rounded-lg p-3 mb-4">
+                <p className="text-red-400 text-sm">{deleteError}</p>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setAskingDelete(true)}
+              className="px-4 py-2 border border-red-700 text-red-400 hover:bg-red-900/20 font-semibold rounded-lg transition-colors"
+            >
+              Delete my account
+            </button>
+          </div>
         </div>
       </main>
+
+      <ConfirmModal
+        isOpen={askingDelete}
+        variant="danger"
+        title="Delete your account?"
+        message="Everything in it is deleted for good. We can't bring it back."
+        confirmText={deleting ? 'Deleting...' : 'Delete for good'}
+        cancelText="Keep my account"
+        onConfirm={handleDelete}
+        onCancel={() => !deleting && setAskingDelete(false)}
+      />
 
       <Footer />
     </div>

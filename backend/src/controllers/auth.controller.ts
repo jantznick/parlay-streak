@@ -8,6 +8,7 @@ import { AUTH_VALIDATION } from '@shared/validation/auth';
 import { sendMagicLinkEmail, sendVerificationEmail, sendPasswordResetEmail } from '../utils/email';
 import { adminEmails, isAdminEmail } from '../config/admins';
 import { appUrl } from '../config/addresses';
+import { deleteAccount as deleteAccountOf, endSessions } from '../services/account.service';
 import { houseLoginEmail } from '../utils/houseLogin';
 import { logger } from '../utils/logger';
 
@@ -797,9 +798,7 @@ export const resetPassword = async (req: Request, res: Response, next: NextFunct
     });
 
     // Invalidate all user sessions (force re-login)
-    await prisma.session.deleteMany({
-      where: { userId: authToken.userId },
-    });
+    await endSessions(prisma, authToken.userId);
 
     res.json({
       success: true,
@@ -1008,3 +1007,21 @@ export const updatePassword = async (req: Request, res: Response, next: NextFunc
   }
 };
 
+/** The player deletes their own account. The app asks once before it calls this. */
+export const deleteAccount = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const userId = req.session.userId!;
+    if (!(await deleteAccountOf(prisma, userId))) {
+      throw new AuthenticationError('User not found');
+    }
+    logger.info('Account deleted by the player');
+
+    req.session.destroy((err) => {
+      if (err) return next(err);
+      res.clearCookie('parlay.sid');
+      res.json({ success: true, data: { message: 'Your account is deleted' } });
+    });
+  } catch (err) {
+    next(err);
+  }
+};

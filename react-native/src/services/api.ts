@@ -148,6 +148,11 @@ class ApiService {
     });
   }
 
+  /** Deletes the signed-in player and everything that is theirs, for good */
+  async deleteAccount() {
+    return this.request('/api/auth/account', { method: 'DELETE' });
+  }
+
   // Public bets endpoint
   async getTodaysBets(date: string, timezoneOffset: number): Promise<ApiResponse<{ games: any[] }>> {
     return this.request<{ games: any[] }>(`/api/bets/today?date=${date}&timezoneOffset=${timezoneOffset}`);

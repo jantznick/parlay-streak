@@ -124,6 +124,11 @@ class ApiService {
     });
   }
 
+  /** Deletes the signed-in player and everything that is theirs, for good */
+  async deleteAccount() {
+    return this.request('/api/auth/account', { method: 'DELETE' });
+  }
+
   // Admin endpoints
   async fetchGamesFromApi(
     date: string, 
